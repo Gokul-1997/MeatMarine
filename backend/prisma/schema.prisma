@@ -1,0 +1,499 @@
+// Meat Marine – Fish Market
+// All money values are stored in PAISE (Int) to avoid floating point errors. 100 paise = ₹1.
+// All weights are stored in GRAMS (Int).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────── Enums ───────────────────────────────
+
+enum Role {
+  CUSTOMER
+  ADMIN
+  STORE_MANAGER
+  DELIVERY
+}
+
+enum AddressLabel {
+  HOME
+  WORK
+  OTHER
+}
+
+enum ProductKind {
+  FISH
+  SEAFOOD
+  CHICKEN
+  MUTTON
+  EGG
+  READY_TO_COOK
+  DRY_FISH
+}
+
+enum SourceType {
+  SEA
+  RIVER
+  FARM
+  COUNTRY
+  NA
+}
+
+enum DiscountType {
+  FLAT
+  PERCENT
+}
+
+enum DeliveryType {
+  EXPRESS
+  SCHEDULED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PLACED
+  CONFIRMED
+  PACKING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  RAZORPAY
+  COD
+  WALLET
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum WalletTxnType {
+  CREDIT
+  DEBIT
+}
+
+// ─────────────────────────────── Users & Auth ───────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  phone         String    @unique
+  name          String?
+  email         String?
+  role          Role      @default(CUSTOMER)
+  referralCode  String    @unique
+  referredById  String?
+  walletBalance Int       @default(0)
+  pushToken     String?
+  isBlocked     Boolean   @default(false)
+  storeId       String? // for STORE_MANAGER / DELIVERY staff
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  referredBy    User?               @relation("Referrals", fields: [referredById], references: [id])
+  referrals     User[]              @relation("Referrals")
+  store         Store?              @relation(fields: [storeId], references: [id])
+  addresses     Address[]
+  orders        Order[]             @relation("CustomerOrders")
+  deliveries    Order[]             @relation("DeliveryOrders")
+  walletTxns    WalletTransaction[]
+  refreshTokens RefreshToken[]
+  reviews       Review[]
+  notifications Notification[]
+  redemptions   CouponRedemption[]
+  stockAlerts   StockAlert[]
+}
+
+model OtpRequest {
+  id        String   @id @default(cuid())
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Address {
+  id        String       @id @default(cuid())
+  userId    String
+  label     AddressLabel @default(HOME)
+  name      String
+  phone     String
+  line1     String // house / flat no, building
+  line2     String? // street / area
+  landmark  String?
+  city      String
+  pincode   String
+  lat       Float
+  lng       Float
+  isDefault Boolean      @default(false)
+  isDeleted Boolean      @default(false)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ─────────────────────────────── Stores & Delivery ───────────────────────────────
+
+model Store {
+  id               String   @id @default(cuid())
+  name             String
+  address          String
+  city             String
+  lat              Float
+  lng              Float
+  phone            String
+  pincodes         String[] // explicitly serviceable pincodes (in addition to radius)
+  deliveryRadiusKm Float    @default(6)
+  openTime         String   @default("06:00") // HH:mm, store local time
+  closeTime        String   @default("21:00")
+  expressEnabled   Boolean  @default(true)
+  expressMinutes   Int      @default(90)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  slots     SlotTemplate[]
+  inventory Inventory[]
+  orders    Order[]
+  staff     User[]
+}
+
+model SlotTemplate {
+  id        String  @id @default(cuid())
+  storeId   String
+  startTime String // HH:mm
+  endTime   String // HH:mm
+  capacity  Int     @default(25)
+  isActive  Boolean @default(true)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, startTime])
+}
+
+// Lead captured when a user's location is not serviceable yet
+model ServiceRequest {
+  id        String   @id @default(cuid())
+  phone     String?
+  lat       Float
+  lng       Float
+  pincode   String?
+  createdAt DateTime @default(now())
+}
+
+// ─────────────────────────────── Catalog ───────────────────────────────
+
+model Category {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  localName String? // Tamil name
+  imageUrl  String?
+  emoji     String?
+  color     String? // tile background colour
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  products Product[]
+}
+
+model Product {
+  id           String      @id @default(cuid())
+  slug         String      @unique
+  name         String
+  localName    String? // Tamil / regional name: "Vanjaram", "Sankara"
+  description  String
+  kind         ProductKind
+  source       SourceType  @default(NA)
+  categoryId   String
+  imageUrls    String[]
+  tags         String[] // search keywords / badges
+  isBestseller Boolean     @default(false)
+  isTodaysCatch Boolean    @default(false)
+  catchNote    String? // "Landed at Kasimedu harbour, 5:30 AM"
+  isActive     Boolean     @default(true)
+  ratingAvg    Float       @default(0)
+  ratingCount  Int         @default(0)
+  sortOrder    Int         @default(0)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  category    Category         @relation(fields: [categoryId], references: [id])
+  variants    ProductVariant[]
+  cutOptions  CutOption[]
+  stockAlerts StockAlert[]
+
+  @@index([categoryId])
+}
+
+model ProductVariant {
+  id           String  @id @default(cuid())
+  productId    String
+  label        String // "500 g", "1 kg", "1 pc (400-500 g)"
+  grossWeightG Int
+  netWeightG   Int // default net weight (when no cut option changes the yield)
+  pieces       String? // "8-12 pcs"
+  serves       Int?
+  mrp          Int // paise
+  price        Int // paise (selling price)
+  sortOrder    Int     @default(0)
+  isActive     Boolean @default(true)
+
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory  Inventory[]
+  orderItems OrderItem[]
+
+  @@index([productId])
+}
+
+// How the fish / meat is cleaned & cut. Yield tells the customer the real net weight they receive.
+model CutOption {
+  id           String  @id @default(cuid())
+  productId    String
+  name         String // "Curry cut (with head)", "Fillet", "Cleaned & deveined"
+  description  String?
+  yieldPercent Int? // % of gross weight received after cleaning. null = use variant netWeightG
+  extraPrice   Int     @default(0) // paise per unit
+  isDefault    Boolean @default(false)
+  sortOrder    Int     @default(0)
+  isActive     Boolean @default(true)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model Inventory {
+  id        String   @id @default(cuid())
+  storeId   String
+  variantId String
+  quantity  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  store   Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, variantId])
+}
+
+// "Notify me when back in stock"
+model StockAlert {
+  id         String    @id @default(cuid())
+  userId     String
+  productId  String
+  storeId    String
+  notifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId, storeId])
+}
+
+model Banner {
+  id        String   @id @default(cuid())
+  title     String
+  subtitle  String?
+  imageUrl  String?
+  bgColor   String   @default("#E4322B")
+  textColor String   @default("#FFFFFF")
+  deeplink  String? // e.g. "category/fish", "product/seer-fish-vanjaram", "coupon/FRESH50"
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// ─────────────────────────────── Offers ───────────────────────────────
+
+model Coupon {
+  id             String       @id @default(cuid())
+  code           String       @unique
+  title          String
+  description    String
+  discountType   DiscountType
+  discountValue  Int // paise for FLAT, percent (1-100) for PERCENT
+  maxDiscount    Int? // paise cap for PERCENT
+  minOrderValue  Int          @default(0)
+  validFrom      DateTime     @default(now())
+  validTo        DateTime?
+  usageLimit     Int? // total redemptions allowed
+  perUserLimit   Int          @default(1)
+  firstOrderOnly Boolean      @default(false)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+
+  redemptions CouponRedemption[]
+}
+
+model CouponRedemption {
+  id        String   @id @default(cuid())
+  couponId  String
+  userId    String
+  orderId   String   @unique
+  createdAt DateTime @default(now())
+
+  coupon Coupon @relation(fields: [couponId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, userId])
+}
+
+// ─────────────────────────────── Orders ───────────────────────────────
+
+model Order {
+  id                String        @id @default(cuid())
+  orderNumber       String        @unique
+  userId            String
+  storeId           String
+  addressSnapshot   Json
+  status            OrderStatus   @default(PENDING_PAYMENT)
+  deliveryType      DeliveryType
+  slotDate          String? // YYYY-MM-DD
+  slotStart         String? // HH:mm
+  slotEnd           String? // HH:mm
+  expectedBy        DateTime
+  itemsMrpTotal     Int
+  itemsTotal        Int
+  couponDiscount    Int           @default(0)
+  deliveryFee       Int           @default(0)
+  walletUsed        Int           @default(0)
+  payable           Int // amount to be collected via gateway / cash
+  couponCode        String?
+  paymentMethod     PaymentMethod
+  paymentStatus     PaymentStatus @default(PENDING)
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?
+  instructions      String?
+  cancelReason      String?
+  weightRefund      Int           @default(0) // auto refunded for under-weight items (Fair Weight Guarantee)
+  deliveryPartnerId String?
+  deliveredAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  user            User               @relation("CustomerOrders", fields: [userId], references: [id])
+  deliveryPartner User?              @relation("DeliveryOrders", fields: [deliveryPartnerId], references: [id])
+  store           Store              @relation(fields: [storeId], references: [id])
+  items           OrderItem[]
+  events          OrderEvent[]
+  review          Review?
+  redemption      CouponRedemption?
+  walletTxns      WalletTransaction[]
+
+  @@index([userId, createdAt])
+  @@index([storeId, status])
+  @@index([storeId, slotDate, slotStart])
+}
+
+model OrderItem {
+  id            String  @id @default(cuid())
+  orderId       String
+  productId     String
+  variantId     String
+  productName   String
+  variantLabel  String
+  cutOptionId   String?
+  cutOptionName String?
+  imageUrl      String?
+  quantity      Int
+  unitPrice     Int // variant price + cut extra (paise)
+  unitMrp       Int
+  lineTotal     Int
+  grossWeightG  Int // per unit
+  netWeightG    Int // expected net per unit after cleaning
+  actualWeightG Int? // total weight actually packed (recorded by store)
+
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([orderId])
+}
+
+model OrderEvent {
+  id        String      @id @default(cuid())
+  orderId   String
+  status    OrderStatus
+  note      String?
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  orderId   String   @unique
+  userId    String
+  rating    Int // 1-5
+  comment   String?
+  tags      String[] // "Fresh", "Well cleaned", "On time"
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id])
+}
+
+// ─────────────────────────────── Wallet & Notifications ───────────────────────────────
+
+model WalletTransaction {
+  id           String        @id @default(cuid())
+  userId       String
+  type         WalletTxnType
+  amount       Int
+  balanceAfter Int
+  reason       String
+  orderId      String?
+  createdAt    DateTime      @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}

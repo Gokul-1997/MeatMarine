@@ -1,0 +1,28 @@
+# Optional: run PostgreSQL + the API in containers.
+#   docker compose up -d db          # just the database
+#   docker compose up -d --build     # database + API
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: meat_marine
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    build: ./backend
+    depends_on:
+      - db
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/meat_marine?schema=public
+      NODE_ENV: development
+    ports:
+      - "4000:4000"
+
+volumes:
+  pgdata:
