@@ -1,7 +1,8 @@
-import { env, isProd } from '../../config/env';
+import { env, isProd, testLoginPhones } from '../../config/env';
 import { prisma } from '../../lib/prisma';
 import { hmacSha256, randomCode, randomDigits, safeEqual } from '../../lib/crypto';
 import { AppError, badRequest } from '../../lib/errors';
+import { logger } from '../../lib/logger';
 import { otpProvider } from '../../lib/otp-provider';
 import { issueTokens } from '../../lib/tokens';
 
@@ -11,6 +12,16 @@ const MAX_OTP_PER_HOUR = 5;
 const MAX_ATTEMPTS = 5;
 
 const hashOtp = (phone: string, code: string) => hmacSha256(env.OTP_SECRET, `${phone}:${code}`);
+
+/**
+ * TEST_LOGIN_PHONES log in with TEST_LOGIN_OTP and get no SMS. Customers only: a staff account can
+ * manage the shop, so it always gets a real OTP even if its number is on the list.
+ */
+async function isTestLogin(phone: string) {
+  if (!testLoginPhones.has(phone)) return false;
+  const user = await prisma.user.findUnique({ where: { phone }, select: { role: true } });
+  return !user || user.role === 'CUSTOMER';
+}
 
 export async function sendOtp(phone: string) {
   const since = new Date(Date.now() - 3600_000);
@@ -28,18 +39,23 @@ export async function sendOtp(phone: string) {
     throw new AppError(429, 'OTP_COOLDOWN', `Please wait ${wait}s before requesting a new OTP`);
   }
 
+  const testLogin = await isTestLogin(phone);
   const useFixed = !isProd && env.OTP_PROVIDER === 'console' && env.DEV_FIXED_OTP;
-  const code = useFixed ? env.DEV_FIXED_OTP : randomDigits(6);
+  const code = testLogin ? env.TEST_LOGIN_OTP : useFixed ? env.DEV_FIXED_OTP : randomDigits(6);
 
   const request = await prisma.otpRequest.create({
     data: { phone, codeHash: hashOtp(phone, code), expiresAt: new Date(Date.now() + OTP_TTL_MS) },
   });
-  try {
-    await otpProvider.send(phone, code);
-  } catch (err) {
-    // the SMS never left – don't count this attempt against the resend cooldown
-    await prisma.otpRequest.delete({ where: { id: request.id } }).catch(() => undefined);
-    throw err;
+  if (testLogin) {
+    logger.info(`🧪 Test login number +91${phone}: no SMS sent`);
+  } else {
+    try {
+      await otpProvider.send(phone, code);
+    } catch (err) {
+      // the SMS never left – don't count this attempt against the resend cooldown
+      await prisma.otpRequest.delete({ where: { id: request.id } }).catch(() => undefined);
+      throw err;
+    }
   }
 
   return { resendAfterSeconds: RESEND_COOLDOWN_MS / 1000, expiresInSeconds: OTP_TTL_MS / 1000 };

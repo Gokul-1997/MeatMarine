@@ -26,6 +26,10 @@ const schema = z.object({
   DEV_FIXED_OTP: z.string().optional().default(''),
   MSG91_AUTH_KEY: z.string().optional().default(''),
   MSG91_TEMPLATE_ID: z.string().optional().default(''),
+  // Test logins: these numbers always log in with TEST_LOGIN_OTP and never get an SMS (testers before DLT,
+  // Play Store / App Store review). Comma separated 10-digit numbers. Staff accounts always get a real OTP.
+  TEST_LOGIN_PHONES: z.string().optional().default(''),
+  TEST_LOGIN_OTP: z.string().optional().default(''),
 
   RAZORPAY_KEY_ID: z.string().optional().default(''),
   RAZORPAY_KEY_SECRET: z.string().optional().default(''),
@@ -64,6 +68,24 @@ export const preLaunchMode = isProd && env.OTP_PROVIDER === 'console';
 function fail(message: string): never {
   console.error(`❌ ${message}`);
   process.exit(1);
+}
+
+/** Numbers from TEST_LOGIN_PHONES, as 10 digits ("+91 98765 43210" → "9876543210"). */
+export const testLoginPhones: ReadonlySet<string> = new Set(
+  env.TEST_LOGIN_PHONES.split(',')
+    .map((p) => p.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, ''))
+    .filter(Boolean),
+);
+
+/** 000000, 123456, 987654 … */
+const easyToGuess = (code: string) =>
+  [0, 1, -1].some((step) => [...code].every((ch, i) => i === 0 || Number(ch) - Number(code[i - 1]) === step));
+
+if (testLoginPhones.size > 0) {
+  const invalid = [...testLoginPhones].filter((p) => !/^[6-9]\d{9}$/.test(p));
+  if (invalid.length) fail(`TEST_LOGIN_PHONES has invalid mobile numbers: ${invalid.join(', ')} (use 10-digit numbers, comma separated)`);
+  if (!/^\d{6}$/.test(env.TEST_LOGIN_OTP)) fail('TEST_LOGIN_OTP must be 6 digits when TEST_LOGIN_PHONES is set');
+  if (isProd && easyToGuess(env.TEST_LOGIN_OTP)) fail('TEST_LOGIN_OTP is too easy to guess. Use 6 random digits (shuf -i 100000-999999 -n 1)');
 }
 
 if (isProd) {

@@ -1,4 +1,4 @@
-import { env, paymentsMocked, preLaunchMode } from './config/env';
+import { env, paymentsMocked, preLaunchMode, testLoginPhones } from './config/env';
 import { createApp } from './app';
 import { logger } from './lib/logger';
 import { prisma } from './lib/prisma';
@@ -11,6 +11,7 @@ const server = app.listen(env.PORT, env.HOST, () => {
   if (preLaunchMode) logger.warn('🧪 PRE-LAUNCH TEST MODE – OTPs are only written to this log, customers cannot log in yet');
   if (paymentsMocked) logger.warn('💳 Razorpay keys not set – payments run in MOCK mode');
   if (env.OTP_PROVIDER === 'console') logger.warn('📱 OTP_PROVIDER=console – OTPs are printed in this log');
+  if (testLoginPhones.size) logger.warn(`🧪 ${testLoginPhones.size} test login number(s) active – they use TEST_LOGIN_OTP and get no SMS`);
 });
 
 // Release stock held by unpaid online orders

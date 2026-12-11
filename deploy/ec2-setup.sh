@@ -158,7 +158,15 @@ if [[ $NEW_ENV == yes ]]; then
   DB_NAME=$DEFAULT_DB_NAME
   DB_USER=$DEFAULT_DB_USER
   DB_PASS=$(openssl rand -hex 24)
-  if [[ -n $MSG91_KEY && -n $MSG91_TEMPLATE ]]; then OTP_PROVIDER=msg91 ALLOW_CONSOLE_OTP=no; else OTP_PROVIDER=console ALLOW_CONSOLE_OTP=yes; fi
+  # Real SMS OTP needs Razorpay keys too: the API refuses to start with simulated payments once SMS is on
+  if [[ -n $MSG91_KEY && -n $MSG91_TEMPLATE && -n $RZP_KEY_ID && -n $RZP_KEY_SECRET ]]; then
+    OTP_PROVIDER=msg91 ALLOW_CONSOLE_OTP=no
+  else
+    OTP_PROVIDER=console ALLOW_CONSOLE_OTP=yes
+    if [[ -n $MSG91_KEY && -n $MSG91_TEMPLATE ]]; then
+      warn "MSG91 keys saved, but OTPs stay in test mode until Razorpay keys are added too (deploy/README.md → OTP, step 6)"
+    fi
+  fi
   (
     umask 077
     cat > "$ENV_FILE" <<EOF
@@ -185,6 +193,12 @@ OTP_PROVIDER=$OTP_PROVIDER
 ALLOW_CONSOLE_OTP=$ALLOW_CONSOLE_OTP
 MSG91_AUTH_KEY=$MSG91_KEY
 MSG91_TEMPLATE_ID=$MSG91_TEMPLATE
+
+# Test logins: numbers listed here always log in with TEST_LOGIN_OTP and never get an SMS
+# (testers before DLT, Play Store / App Store review). Comma separated 10-digit numbers.
+# Staff accounts always get a real OTP. Empty = off.
+TEST_LOGIN_PHONES=
+TEST_LOGIN_OTP=$(shuf -i 100000-999999 -n 1)
 
 # ---------- Payments (Razorpay) ----------
 # Empty keys = simulated payments, only allowed while OTP_PROVIDER=console
