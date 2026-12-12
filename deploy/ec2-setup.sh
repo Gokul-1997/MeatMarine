@@ -292,6 +292,12 @@ as_app "npx prisma migrate deploy"
 as_app "npm run build"
 ok "API built and database tables are up to date"
 
+if [[ -f "$REPO_DIR/admin/package.json" ]]; then
+  say "Building the admin web panel"
+  as_app "cd ../admin && npm ci --include=dev --no-audit --no-fund && npm run build"
+  ok "Admin web panel built (opens at /admin)"
+fi
+
 STORE_COUNT=$(PGPASSWORD="$DB_PASS" psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -qtAc 'SELECT count(*) FROM "Store"')
 if [[ $STORE_COUNT == 0 ]]; then
   if [[ -n $ADMIN_PHONE ]]; then
@@ -410,6 +416,7 @@ cat <<EOF
 ────────────────────────────────────────────────────────────────────────
  API address     : $BASE_URL
  Health check    : $BASE_URL/health   (open it in a browser)
+ Admin panel     : $BASE_URL/admin    (log in with the owner's mobile number)
  Mobile app      : set EXPO_PUBLIC_API_URL=$BASE_URL in mobile/.env
  Razorpay webhook: $BASE_URL/api/v1/payments/webhook
                    secret → sudo grep RAZORPAY_WEBHOOK_SECRET $ENV_FILE

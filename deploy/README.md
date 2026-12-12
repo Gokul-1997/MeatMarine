@@ -117,6 +117,39 @@ At the end it prints your API address. Running the script again is safe: it keep
 
    Customers cannot log in during test mode, so the live server is safe to test on.
    To let testers log in on their own phones, add *test numbers* (see the OTP section below).
+4. Open the **admin web panel** at `https://api.yourdomain.com/admin` (or `http://YOUR_ELASTIC_IP/admin`)
+   and log in with the owner's mobile number (see *Admin web panel* below).
+
+---
+
+## Admin web panel
+
+The shop's own website for running orders, served by the API at **`/admin`** (no extra server or nginx setup).
+It works in any browser, on a computer or a phone. `bash deploy/update.sh` builds it every time.
+
+| Section | What you can do |
+|---|---|
+| Today | Today's sales, new / packing / on-the-way orders, items running low |
+| Orders | New orders first, one-tap next step (confirm → packing → out for delivery → delivered), weight entry with automatic refunds, cancel with refund, call or WhatsApp the customer, open the address in Google Maps |
+| Stock | How many packs of each item are left; 0 shows *Sold out* in the app |
+| Products | Prices, MRP, show or hide items, *Bestseller* and *Today's catch* |
+| Offers & banners | Home-screen banners (with a preview) and coupon codes |
+| Customers | Search customers, add wallet money |
+
+- **Log in** with the owner's number (the admin account). Store managers see only Today, Orders and Stock.
+  Other numbers are refused. Until SMS is set up the login code is in the server log:
+
+  ```bash
+  sudo journalctl -u meat-marine-api -n 50 --no-pager | grep OTP
+  ```
+
+  The login is remembered in that browser for 30 days (renewed while you use it), so this is rarely needed.
+- **New orders**: the page checks every 20 seconds, shows the count in the browser tab and plays a short sound.
+  Keep the tab open with *Sound on*. Browsers allow sound only after one click on the page.
+- **Use HTTPS before using the panel on public Wi-Fi.** On a plain `http://` address the login code and session
+  travel unencrypted. Set up a domain (Step 2) and run the setup again to get the certificate.
+- Working on the panel itself (on your Mac): `cd admin && npm install && npm run dev`, then open
+  `http://localhost:5174/admin/` (it uses the API on `localhost:4000`).
 
 ---
 
@@ -211,6 +244,7 @@ TEST_LOGIN_OTP=483920
 | Task | Command |
 |---|---|
 | Install the latest code after you push to GitHub | `cd ~/MeatMarine && bash deploy/update.sh` |
+| Admin panel login code (until SMS is set up) | `sudo journalctl -u meat-marine-api -n 50 --no-pager \| grep OTP` |
 | Live logs | `sudo journalctl -u meat-marine-api -f` |
 | Restart the API | `sudo systemctl restart meat-marine-api` |
 | Change settings | `nano ~/MeatMarine/backend/.env`, then restart |

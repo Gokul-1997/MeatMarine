@@ -29,6 +29,7 @@ authRouter.post('/otp/verify', async (req, res) => {
       code: z.string().regex(/^\d{4,6}$/, 'Enter the OTP'),
       referralCode: z.string().max(20).optional(),
       name: z.string().max(80).optional(),
+      staffOnly: z.boolean().optional(),
     })
     .parse(req.body);
   res.json(await verifyOtp(body));

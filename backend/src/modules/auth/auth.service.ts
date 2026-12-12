@@ -70,7 +70,14 @@ async function uniqueReferralCode() {
   throw new Error('Could not generate referral code');
 }
 
-export async function verifyOtp(input: { phone: string; code: string; referralCode?: string; name?: string }) {
+export async function verifyOtp(input: {
+  phone: string;
+  code: string;
+  referralCode?: string;
+  name?: string;
+  /** admin web panel: refuse numbers that are not shop staff, without creating an account */
+  staffOnly?: boolean;
+}) {
   const { phone, code } = input;
   const otp = await prisma.otpRequest.findFirst({
     where: { phone, consumed: false, expiresAt: { gt: new Date() } },
@@ -87,6 +94,9 @@ export async function verifyOtp(input: { phone: string; code: string; referralCo
   await prisma.otpRequest.update({ where: { id: otp.id }, data: { consumed: true } });
 
   let user = await prisma.user.findUnique({ where: { phone } });
+  if (input.staffOnly && (!user || (user.role !== 'ADMIN' && user.role !== 'STORE_MANAGER'))) {
+    throw new AppError(403, 'NOT_STAFF', 'This number does not have admin access.');
+  }
   const isNewUser = !user;
   if (!user) {
     let referredById: string | undefined;

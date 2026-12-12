@@ -15,6 +15,7 @@ import { ordersRouter } from './modules/orders/orders.routes';
 import { paymentsRouter } from './modules/payments/payments.routes';
 import { adminRouter } from './modules/admin/admin.routes';
 import { deliveryRouter } from './modules/delivery/delivery.routes';
+import { adminWebRouter } from './admin-web';
 
 export function createApp() {
   const app = express();
@@ -52,6 +53,9 @@ export function createApp() {
   api.use('/admin', adminRouter);
   api.use('/delivery', deliveryRouter);
   app.use('/api/v1', api);
+
+  // shop admin web panel (built from admin/)
+  app.use('/admin', adminWebRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

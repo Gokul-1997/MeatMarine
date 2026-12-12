@@ -48,8 +48,14 @@ adminRouter.get('/dashboard', async (req, res) => {
   const since = zonedToUtc(today, '00:00');
   const where: Prisma.OrderWhereInput = { createdAt: { gte: since }, ...(storeId ? { storeId } : {}) };
 
-  const [byStatus, revenue, lowStock, pendingAlerts] = await Promise.all([
+  const [byStatus, openByStatus, revenue, lowStock, pendingAlerts] = await Promise.all([
     prisma.order.groupBy({ by: ['status'], where, _count: { _all: true } }),
+    // orders still being handled, whatever day they were placed (a slot order from yesterday counts too)
+    prisma.order.groupBy({
+      by: ['status'],
+      where: { status: { in: ['PLACED', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'] }, ...(storeId ? { storeId } : {}) },
+      _count: { _all: true },
+    }),
     prisma.order.aggregate({
       where: { ...where, status: { notIn: ['CANCELLED', 'PENDING_PAYMENT'] } },
       _sum: { payable: true, walletUsed: true },
@@ -67,6 +73,7 @@ adminRouter.get('/dashboard', async (req, res) => {
     orders: revenue._count._all,
     revenue: (revenue._sum.payable ?? 0) + (revenue._sum.walletUsed ?? 0),
     byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s._count._all])),
+    openByStatus: Object.fromEntries(openByStatus.map((s) => [s.status, s._count._all])),
     lowStock: lowStock.map((i) => ({
       storeId: i.storeId,
       variantId: i.variantId,
@@ -87,6 +94,8 @@ adminRouter.get('/orders', async (req, res) => {
       storeId: idSchema.optional(),
       slotDate: z.string().optional(),
       search: z.string().trim().optional(),
+      // due: the order to handle next comes first (work queue); newest: latest placed first (history)
+      sort: z.enum(['due', 'newest']).default('due'),
     })
     .parse(req.query);
   const storeId = scopedStoreId(req, q.storeId);
@@ -102,7 +111,7 @@ adminRouter.get('/orders', async (req, res) => {
     prisma.order.findMany({
       where,
       include: { items: true, user: { select: { name: true, phone: true } } },
-      orderBy: [{ expectedBy: 'asc' }],
+      orderBy: q.sort === 'newest' ? [{ createdAt: 'desc' }] : [{ expectedBy: 'asc' }, { createdAt: 'asc' }],
       skip: (q.page - 1) * q.limit,
       take: q.limit,
     }),
@@ -115,7 +124,11 @@ adminRouter.get('/orders/:id', async (req, res) => {
   const id = idSchema.parse(req.params.id);
   await assertOrderInScope(req, id);
   const order = await prisma.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
-  res.json({ order: serializeOrder(order) });
+  const customer = await prisma.user.findUnique({
+    where: { id: order.userId },
+    select: { id: true, name: true, phone: true, _count: { select: { orders: true } } },
+  });
+  res.json({ order: serializeOrder(order), customer });
 });
 
 adminRouter.patch('/orders/:id/status', async (req, res) => {
@@ -150,6 +163,28 @@ adminRouter.post('/orders/:id/assign', async (req, res) => {
   if (!partner) throw notFound('Delivery partner');
   const order = await prisma.order.update({ where: { id }, data: { deliveryPartnerId }, include: orderInclude });
   res.json({ order: serializeOrder(order) });
+});
+
+// ───────────── Stores & delivery partners ─────────────
+
+adminRouter.get('/stores', async (req, res) => {
+  const scoped = scopedStoreId(req);
+  const stores = await prisma.store.findMany({
+    where: scoped ? { id: scoped } : {},
+    select: { id: true, name: true, address: true, city: true, phone: true, deliveryRadiusKm: true, isActive: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  res.json({ stores });
+});
+
+adminRouter.get('/delivery-partners', async (req, res) => {
+  const scoped = scopedStoreId(req);
+  const partners = await prisma.user.findMany({
+    where: { role: 'DELIVERY', isBlocked: false, ...(scoped ? { storeId: scoped } : {}) },
+    select: { id: true, name: true, phone: true, storeId: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  res.json({ partners });
 });
 
 // ───────────── Inventory ─────────────

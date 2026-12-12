@@ -1,10 +1,11 @@
 # Meat Marine – Fish Market 🐟
 
-Fresh fish & meat delivery app (customer mobile app + backend API).
+Fresh fish & meat delivery app (customer mobile app + shop admin website + backend API).
 
 | Part | Tech | Folder |
 |---|---|---|
 | Mobile app (Android + iOS) | React Native · Expo SDK 58 · Expo Router · TanStack Query · Zustand | [`mobile/`](mobile/) |
+| Shop admin website (served at `/admin`) | React · Vite · TanStack Query | [`admin/`](admin/) |
 | REST API | Node.js · Express 5 · TypeScript · Prisma · Zod | [`backend/`](backend/) |
 | Database | PostgreSQL | `backend/prisma/schema.prisma` |
 | Payments | Razorpay (UPI, cards, net banking) + Cash on delivery | |
@@ -42,6 +43,16 @@ npx expo start                # scan the QR code with Expo Go (phone on the same
 ```
 The app finds the API automatically on the machine running Metro (port 4000).
 For staging/production set `EXPO_PUBLIC_API_URL=https://api.yourdomain.com` in `mobile/.env`.
+
+### Admin website
+```bash
+cd admin
+npm install
+npm run dev                   # http://localhost:5174/admin/  (uses the API on localhost:4000)
+npm run build                 # admin/dist – the API then serves it at http://localhost:4000/admin
+```
+Log in with the demo admin below. Orders, stock, prices, banners, coupons and customers
+(see [deploy/README.md](deploy/README.md#admin-web-panel)).
 
 > The demo store is in **Velachery, Chennai** (12 km radius + listed pincodes such as 600042, 600020).
 > Use pincode **600042** on the location screen, or set your simulator location near Chennai.
@@ -100,6 +111,7 @@ backend (Express 5 + Prisma)
   ├─ modules/orders      place order (atomic stock reservation), cancel/refund, review, reorder
   ├─ modules/payments    Razorpay verify + webhook (idempotent)
   ├─ modules/admin       dashboard, order ops, weight recording, inventory, catalog, coupons, banners
+  ├─ admin-web.ts        serves the admin web panel (admin/, React + Vite) at /admin
   ├─ modules/delivery    rider endpoints (picked up / delivered)
   └─ background job      expires unpaid online orders every minute
           ▼
@@ -155,6 +167,6 @@ Order status flow: `PENDING_PAYMENT → PLACED → CONFIRMED → PACKING → OUT
 10. **Legal pages** – privacy policy & terms URLs (required by Play Store / App Store), FSSAI licence number in the app.
 
 ## 6. Next phases (not built yet)
-- **Admin web panel** (React) on top of the existing `/admin` API – order board, weight entry, stock update, catalog & offers.
+- Admin panel: add new products with photos, edit categories, delivery-partner accounts.
 - **Delivery partner app** using the `/delivery` API + live rider location on a map.
 - Subscriptions (weekly fish box), Tamil language UI, invoices (GST) by email.
