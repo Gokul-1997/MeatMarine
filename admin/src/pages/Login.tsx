@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { api, errorText } from '../api';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { api, ApiError, errorText } from '../api';
 import { Button, Field } from '../components/ui';
 import { setSession, takeEndReason, type Session } from '../session';
 import { unlockSound } from '../sound';
@@ -14,6 +14,8 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(() => takeEndReason());
   const [wait, setWait] = useState(0);
+  const [lastRequestedPhone, setLastRequestedPhone] = useState('');
+  const requestInFlight = useRef(false);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -21,32 +23,53 @@ export function Login() {
     return () => clearTimeout(t);
   }, [wait]);
 
+  const waitingForCode = phone === lastRequestedPhone && wait > 0;
+
   async function sendCode(e?: FormEvent) {
     e?.preventDefault();
+    if (requestInFlight.current) return;
     if (!/^[6-9]\d{9}$/.test(phone)) {
       setError('Enter a 10 digit mobile number.');
       return;
     }
+    if (waitingForCode) {
+      setStep('code');
+      setError(null);
+      return;
+    }
+    requestInFlight.current = true;
     setBusy(true);
     setError(null);
     try {
       const r = await api<{ resendAfterSeconds: number }>('/auth/otp/send', { body: { phone }, auth: false });
+      setLastRequestedPhone(phone);
       setStep('code');
       setCode('');
       setWait(r.resendAfterSeconds ?? 30);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'OTP_COOLDOWN' && err.details && typeof err.details === 'object') {
+        const retry = 'retryAfterSeconds' in err.details ? err.details.retryAfterSeconds : undefined;
+        if (typeof retry === 'number' && Number.isFinite(retry) && retry > 0) {
+          setLastRequestedPhone(phone);
+          setWait(Math.ceil(retry));
+          setStep('code');
+        }
+      }
       setError(errorText(err));
     } finally {
+      requestInFlight.current = false;
       setBusy(false);
     }
   }
 
   async function logIn(e: FormEvent) {
     e.preventDefault();
-    if (!/^\d{4,6}$/.test(code)) {
-      setError('Enter the code.');
+    if (requestInFlight.current) return;
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter the 6 digit code.');
       return;
     }
+    requestInFlight.current = true;
     unlockSound();
     setBusy(true);
     setError(null);
@@ -55,6 +78,7 @@ export function Login() {
       setSession({ accessToken: r.accessToken, refreshToken: r.refreshToken, user: r.user });
     } catch (err) {
       setError(errorText(err));
+      requestInFlight.current = false;
       setBusy(false);
     }
   }
@@ -79,7 +103,8 @@ export function Login() {
                     autoComplete="tel-national"
                     placeholder="10 digit number"
                     value={phone}
-                    onChange={(e) => setPhone(cleanPhone(e.target.value))}
+                    disabled={busy}
+                    onChange={(e) => { if (!requestInFlight.current) setPhone(cleanPhone(e.target.value)); }}
                     autoFocus
                   />
                 </div>
@@ -91,17 +116,18 @@ export function Login() {
               </p>
             ) : null}
             <Button kind="primary" type="submit" busy={busy} className="btn-block">
-              Send code
+              {waitingForCode ? 'Enter code' : 'Send code'}
             </Button>
           </form>
         ) : (
           <form onSubmit={logIn} noValidate>
             <p className="login-sent">
               Code sent for <strong>+91 {phone.slice(0, 5)} {phone.slice(5)}</strong>{' '}
-              <button type="button" className="link" onClick={() => (setStep('phone'), setError(null))}>
+              <button type="button" className="link" disabled={busy} onClick={() => { if (!requestInFlight.current) { setStep('phone'); setError(null); } }}>
                 Change
               </button>
             </p>
+            <p className="muted">Use the latest 6 digit code. It is valid for 5 minutes.</p>
             <Field label="Login code">
               {(id) => (
                 <input
@@ -111,8 +137,9 @@ export function Login() {
                   autoComplete="one-time-code"
                   placeholder="6 digit code"
                   value={code}
+                  disabled={busy}
                   maxLength={6}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  onChange={(e) => { if (!requestInFlight.current) setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); }}
                   autoFocus
                 />
               )}

@@ -15,6 +15,9 @@
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
     "test:smoke": "node scripts/smoke-test.mjs",
+    "test:otp": "node --import tsx --test tests/otp-provider.test.ts",
+    "test:otp:integration": "node --import tsx --test tests/auth-otp.integration.ts",
+    "msg91:check": "node --import tsx scripts/msg91-check.ts",
     "store:sync": "tsx scripts/store-sync.ts",
     "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json"
   },

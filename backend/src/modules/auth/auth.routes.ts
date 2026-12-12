@@ -26,7 +26,7 @@ authRouter.post('/otp/verify', async (req, res) => {
   const body = z
     .object({
       phone: phoneSchema,
-      code: z.string().regex(/^\d{4,6}$/, 'Enter the OTP'),
+      code: z.string().regex(/^\d{6}$/, 'Enter the 6 digit OTP'),
       referralCode: z.string().max(20).optional(),
       name: z.string().max(80).optional(),
       staffOnly: z.boolean().optional(),

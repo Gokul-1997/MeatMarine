@@ -191,6 +191,8 @@ REFRESH_TOKEN_TTL_DAYS=30
 # msg91   = real SMS through MSG91 (needs DLT approval – see deploy/README.md), then set ALLOW_CONSOLE_OTP=no
 OTP_PROVIDER=$OTP_PROVIDER
 ALLOW_CONSOLE_OTP=$ALLOW_CONSOLE_OTP
+# Testing only: yes = the app shows a customer's login code on screen (never for staff numbers). Console OTP only.
+OTP_ON_SCREEN=no
 MSG91_AUTH_KEY=$MSG91_KEY
 MSG91_TEMPLATE_ID=$MSG91_TEMPLATE
 

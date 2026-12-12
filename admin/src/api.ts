@@ -5,6 +5,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    public details?: unknown,
   ) {
     super(message);
   }
@@ -89,7 +90,7 @@ export async function api<T>(path: string, { method, body, auth = true }: Option
   if (!res.ok) {
     const e = data?.error;
     if (res.status === 401 && auth) clearSession('Please log in again.');
-    throw new ApiError(res.status, e?.code ?? `HTTP_${res.status}`, e?.message ?? `Something went wrong (${res.status}). Please try again.`);
+    throw new ApiError(res.status, e?.code ?? `HTTP_${res.status}`, e?.message ?? `Something went wrong (${res.status}). Please try again.`, e?.details);
   }
   return data as T;
 }

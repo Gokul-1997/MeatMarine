@@ -159,7 +159,7 @@ Order status flow: `PENDING_PAYMENT → PLACED → CONFIRMED → PACKING → OUT
 2. **Product photos** – upload images (S3 / Cloudinary) and set `imageUrls`; the app shows illustrated placeholders until then.
 3. **Marketing copy** – review claims shown in the app ("Kasimedu harbour", "no chemicals", "0–4°C", referral amount) and change anything that isn't true for your business.
 4. **Secrets** – long random `JWT_*` / `OTP_SECRET` (`openssl rand -hex 32`).
-5. **OTP** – MSG91 account + DLT-approved template → `OTP_PROVIDER=msg91`, `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID`.
+5. **OTP** – follow the [MSG91 setup guide](deploy/MSG91_SETUP.md): DLT registration, PE–TM chain, sender/template approval, provider check, and real login test → `OTP_PROVIDER=msg91`, `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID`.
 6. **Razorpay** – live keys + webhook `https://<api>/api/v1/payments/webhook` (events: `payment.captured`, `order.paid`) with `RAZORPAY_WEBHOOK_SECRET`.
 7. **Push** – `npx eas-cli@latest init` (adds the EAS projectId), configure FCM (Android) & APNs (iOS) in EAS. Remote push needs a development/production build (not Expo Go on Android).
 8. **Deploy API** – AWS EC2 with [`deploy/ec2-setup.sh`](deploy/README.md) (or `backend/Dockerfile` on any container host + managed Postgres). Set `EXPO_PUBLIC_API_URL` for the app.

@@ -159,6 +159,9 @@ In India every business SMS must be registered on **DLT** (a TRAI rule), so this
 Until then the server stays in test mode and OTPs are written to the server log.
 The code already supports **MSG91**.
 
+**Full setup and verification:** [MSG91_SETUP.md](MSG91_SETUP.md), including DLT
+registration, PE–TM chain binding, safe provider checks and the app/admin login tests.
+
 ### Test numbers (no SMS, no DLT)
 
 For testing before DLT, and later for Play Store / App Store reviewers, list numbers that always log in
@@ -174,14 +177,28 @@ TEST_LOGIN_OTP=483920
 - Staff numbers (admin, store manager, delivery) never use the fixed code. They always get a real OTP.
 - Anyone who knows a test number and the code can log in as that customer, so remove numbers you no longer need.
 
+### Show the code in the app (testing only)
+
+To let testers log in with any customer number without reading the server log, add this line to
+`~/MeatMarine/backend/.env` and restart with `sudo systemctl restart meat-marine-api`:
+
+```ini
+OTP_ON_SCREEN=yes
+```
+
+- The app's login screen then shows the code in a yellow *Test mode* box and fills it in.
+- Staff numbers (admin, store manager, delivery) never see their code on screen. The admin website still
+  needs the code from the server log, because anyone can open that page.
+- Anyone with the app can log in as any customer number while this is on. It works only with
+  `OTP_PROVIDER=console`: the API refuses to start with `OTP_ON_SCREEN=yes` once real SMS is on.
+  Set it back to `no` (or delete the line) before you share the app with real customers.
+
 ### Real SMS with MSG91
 
-1. **Register your business on one DLT portal** as a *Principal Entity* (Enterprise), for example
-   Jio TrueConnect, Airtel DLT, Vi (Vodafone Idea) or BSNL. One portal is enough: it covers all networks.
-   You need business documents (PAN, GST certificate or other business proof, address proof,
-   authorised person's ID). The business name must be spelled the same on every document.
-   There is a registration fee, so check it on the portal before paying.
-   After approval you get an **Entity ID** (also called PE ID).
+1. **Recover the company's existing DLT Principal Entity profile** and confirm its
+   status with the operator. Follow the [recovery steps](MSG91_SETUP.md) to get
+   the 19-digit **Entity ID** (PE ID). Check for existing approved senders and
+   templates before requesting new ones.
 2. On the DLT portal register:
    - a **Header** (sender name, 6 letters, e.g. `MEATMR`), not the promotional type
    - an **OTP content template** (type *Service Implicit*) for that header. Use exactly this text, because
@@ -189,21 +206,27 @@ TEST_LOGIN_OTP=483920
      `Your Meat Marine login OTP is {#var#}. It is valid for 5 minutes. Do not share it with anyone.`
 
    After approval you get a **DLT Template ID**.
-3. In **MSG91** (msg91.com):
+3. Complete [PE–TM chain binding](https://msg91.com/help/dlt-registration-in-india/pe-tm-chain-binding-on-dlt)
+   with MSG91 on the DLT portal, including final approval. Then in **MSG91** (msg91.com):
    - **SMS → Sender ID → Create Sender ID**: destination country India, your header, your DLT Entity ID.
    - **OTP → Templates → Add template**: choose your header, paste the same text with `##OTP##` in place
      of `{#var#}` (every space and full stop must match DLT), and enter the DLT Template ID.
      MSG91 then shows its own **Template ID**. Copy that one: it is not the DLT number.
    - Copy your **Auth Key** (account menu → **Authkey**).
    - Add SMS balance if MSG91 asks for it.
-4. **Test from the server first.** Put in your template ID, your mobile number and your auth key:
+4. **Test from the server first.** Set `MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID` in
+   `backend/.env`, keeping `OTP_PROVIDER=console` until the test succeeds:
 
    ```bash
-   curl -s -X POST "https://control.msg91.com/api/v5/otp?template_id=TEMPLATE_ID&mobile=91XXXXXXXXXX&otp=123456" -H "authkey: AUTH_KEY"
+   cd ~/MeatMarine/backend
+   npm run msg91:check
+   npm run msg91:check -- --send --phone=YOUR_10_DIGIT_NUMBER
    ```
 
-   `{"type":"success",…}` and an SMS with 123456 means it works. Common errors: **211** = DLT template ID
-   missing or wrong; **203** = Entity ID missing or header not approved; "not matched" = the text differs from DLT.
+   The second command sends one real SMS. Confirm receipt on the phone and delivery
+   in MSG91's SendOTP logs; acceptance alone does not prove delivery. The check keeps
+   the key and OTP out of command history and output. If it fails, check the sender,
+   Entity ID, DLT template, approved chain, account balance and Auth Key/IP restrictions.
 5. Get **Razorpay test keys** (see *Payments* below). Once real SMS OTP is on, the server **will not start
    without Razorpay keys**, so customers can never place "paid" orders without paying.
 6. On the server, open the settings file: `nano ~/MeatMarine/backend/.env`. Change these lines:
@@ -260,6 +283,7 @@ Backups are on the same disk as the server. Also turn on **EBS snapshots**
 - [ ] Domain + HTTPS work (`https://api.yourdomain.com/health`)
 - [ ] MSG91 SMS OTP on (`OTP_PROVIDER=msg91`, `ALLOW_CONSOLE_OTP=no`)
 - [ ] Test numbers removed from `TEST_LOGIN_PHONES` (keep one only if an app-store reviewer needs it)
+- [ ] `OTP_ON_SCREEN=no` (login codes no longer shown in the app)
 - [ ] Razorpay **live** keys and **live** webhook
 - [ ] Real store location, pincodes, phone and hours (`npm run store:sync`)
 - [ ] Prices, products and banner texts checked. Demo texts such as "Kasimedu harbour" are placeholders.
