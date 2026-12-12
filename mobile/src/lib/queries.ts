@@ -11,6 +11,7 @@ import type {
   OrderListItem,
   Product,
   Quote,
+  Serviceability,
   User,
   WalletTxn,
 } from './types';
@@ -147,6 +148,19 @@ export function useAddresses() {
     queryKey: ['addresses'],
     queryFn: () => api<{ addresses: Address[] }>('/users/addresses'),
     enabled: loggedIn,
+  });
+}
+
+/** Whether we deliver to this address. The server checks it again when the order is placed. */
+export function useAddressArea(address: Address | null) {
+  return useQuery({
+    queryKey: ['address-area', address?.lat, address?.lng, address?.pincode],
+    queryFn: () =>
+      api<Serviceability>(`/stores/serviceability${qs({ lat: String(address!.lat), lng: String(address!.lng), pincode: address!.pincode })}`, {
+        auth: false,
+      }),
+    enabled: !!address,
+    staleTime: 5 * 60_000,
   });
 }
 

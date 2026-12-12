@@ -66,8 +66,9 @@ function AddressForm({ existing, selectAfterSave }: { existing?: Address; select
     } catch {
       /* platform geocoder unavailable – fall back below */
     }
-    // last resort: the delivery area picked on the location screen
-    return location ? { lat: location.lat, lng: location.lng } : null;
+    // last resort: the customer's own point from the location screen. Not when it is only the store's
+    // position (typed pincode) or a place outside the delivery area: the order check would be wrong.
+    return location && location.exact !== false && location.deliverable !== false ? { lat: location.lat, lng: location.lng } : null;
   }
 
   async function save() {
@@ -121,7 +122,7 @@ function AddressForm({ existing, selectAfterSave }: { existing?: Address; select
         )}
 
         <Field label="House / flat no., building *" value={line1} onChangeText={setLine1} placeholder="e.g. 12B, Sea Breeze Apartments" />
-        <Field label="Street / area" value={line2} onChangeText={setLine2} placeholder="e.g. Taramani Link Road, Velachery" />
+        <Field label="Street / area" value={line2} onChangeText={setLine2} placeholder="e.g. Main Road, near bus stand" />
         <Field label="Landmark" value={landmark} onChangeText={setLandmark} placeholder="e.g. Opp. Phoenix Mall" />
         <View style={{ flexDirection: 'row', gap: spacing.md }}>
           <View style={{ flex: 1 }}>

@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BillSummary, DeliveryPicker, FreeDeliveryProgress } from '@/components/Checkout';
+import { OutsideAreaNotice } from '@/components/OutsideAreaNotice';
 import { ProductImage } from '@/components/ProductImage';
 import { Button, Chip, EmptyState, Ionicons, Stepper, type IconName } from '@/components/ui';
 import { colors, font, hairline, radius, spacing } from '@/constants/theme';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { rupee, weight } from '@/lib/format';
-import { queryClient, useAddresses, useDeliveryOptions, useQuote } from '@/lib/queries';
+import { queryClient, useAddressArea, useAddresses, useDeliveryOptions, useQuote } from '@/lib/queries';
 import type { Order, PaymentPayload, QuoteLine } from '@/lib/types';
 import { useIsLoggedIn } from '@/store/auth';
 import { useCart, type CartItem } from '@/store/cart';
@@ -33,6 +34,9 @@ export default function CartScreen() {
 
   const q = quote.data;
   const address = addressData?.addresses.find((a) => a.id === cart.addressId) ?? null;
+  const area = useAddressArea(loggedIn ? address : null);
+  const addressOutside = loggedIn && !!address && area.data?.serviceable === false;
+  const canDeliver = location?.deliverable !== false;
 
   // Pick the default address once addresses load
   useEffect(() => {
@@ -106,6 +110,7 @@ export default function CartScreen() {
   async function placeOrder() {
     if (!loggedIn) return router.push('/login');
     if (!address) return router.push({ pathname: '/addresses/edit', params: { select: '1' } });
+    if (addressOutside) return router.push({ pathname: '/addresses', params: { select: '1' } });
     if (!q || !location) return;
     if (!q.canCheckout) return Alert.alert('Please review your cart', q.issues[0]);
     if (cart.deliveryType === 'SCHEDULED' && !cart.slot) return Alert.alert('Choose a delivery slot', 'Please select a delivery slot to continue.');
@@ -152,7 +157,9 @@ export default function CartScreen() {
     ? 'Login to continue'
     : !address
       ? 'Add delivery address'
-      : cart.paymentMethod === 'RAZORPAY' && payable > 0
+      : addressOutside
+        ? 'Change address'
+        : cart.paymentMethod === 'RAZORPAY' && payable > 0
         ? 'Proceed to pay'
         : 'Place order';
 
@@ -162,13 +169,21 @@ export default function CartScreen() {
         <View style={{ flex: 1 }}>
           <Text style={font.h1}>Cart</Text>
           <Text style={font.small}>
-            {itemCount} item{itemCount > 1 ? 's' : ''} · delivering to {location?.title ?? 'you'}
+            {itemCount} item{itemCount > 1 ? 's' : ''}
+            {canDeliver ? ` · delivering to ${location?.title ?? 'you'}` : ''}
           </Text>
         </View>
         {quote.isFetching && <ActivityIndicator color={colors.primary} />}
       </View>
 
       <ScrollView ref={scrollRef} contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.md, paddingBottom: 150 }}>
+        {!canDeliver && !(loggedIn && address) && (
+          <OutsideAreaNotice
+            title={`We don't deliver to ${location?.title ?? 'your location'} yet`}
+            message="You can still order for an address inside our delivery area. Add it below."
+          />
+        )}
+
         {/* Items */}
         <Section>
           {q && <FreeDeliveryProgress quote={q} />}
@@ -237,6 +252,12 @@ export default function CartScreen() {
             </View>
             <Text style={styles.link}>{!loggedIn ? 'Login' : address ? 'Change' : 'Add'}</Text>
           </Pressable>
+          {addressOutside && area.data && !area.data.serviceable ? (
+            <View style={styles.issueBox}>
+              <Text style={styles.issue}>We can&apos;t deliver to this address.</Text>
+              <Text style={styles.issueSub}>{area.data.message} Please choose another address.</Text>
+            </View>
+          ) : null}
         </Section>
 
         {/* Delivery time */}
@@ -421,7 +442,7 @@ export default function CartScreen() {
           size="lg"
           style={{ flex: 1.5 }}
           loading={placing}
-          disabled={!q || (loggedIn && !!address && !q.canCheckout)}
+          disabled={!q || (loggedIn && !!address && !addressOutside && !q.canCheckout)}
           onPress={placeOrder}
         />
       </View>
@@ -459,6 +480,7 @@ const styles = StyleSheet.create({
   itemMrp: { fontSize: 12.5, color: colors.textFaint, textDecorationLine: 'line-through' },
   issue: { color: colors.danger, fontSize: 13, fontWeight: '700', marginTop: 3 },
   issueBox: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md },
+  issueSub: { color: colors.text, fontSize: 13, marginTop: 4, lineHeight: 18 },
   addMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
   addMoreText: { color: colors.primary, fontWeight: '800', fontSize: 14.5 },
   rowLink: { flexDirection: 'row', alignItems: 'center', gap: 12 },

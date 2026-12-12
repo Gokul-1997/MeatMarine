@@ -8,7 +8,7 @@ import { Button, Card, Ionicons } from '@/components/ui';
 import { colors, font, radius, spacing } from '@/constants/theme';
 import { api, errorMessage } from '@/lib/api';
 import { queryClient, useAddresses } from '@/lib/queries';
-import type { Serviceability } from '@/lib/types';
+import type { Serviceability, StoreInfo } from '@/lib/types';
 import { useCart } from '@/store/cart';
 import { useLocationStore } from '@/store/location';
 
@@ -30,8 +30,8 @@ export default function LocationScreen() {
   const { data: addressData } = useAddresses();
 
   const [pincode, setPincode] = useState(params.pincode ?? '');
-  const [busy, setBusy] = useState<'gps' | 'pin' | string | null>(null);
-  const [unserviceable, setUnserviceable] = useState<(Lookup & { message: string }) | null>(null);
+  const [busy, setBusy] = useState<'gps' | 'pin' | 'browse' | string | null>(null);
+  const [unserviceable, setUnserviceable] = useState<(Lookup & { message: string; browseStore: StoreInfo | null }) | null>(null);
   const [requested, setRequested] = useState(false);
 
   async function check(lookup: Lookup) {
@@ -43,22 +43,42 @@ export default function LocationScreen() {
     if (lookup.pincode && /^\d{6}$/.test(lookup.pincode)) params.set('pincode', lookup.pincode);
     const res = await api<Serviceability>(`/stores/serviceability?${params}`, { auth: false });
     if (!res.serviceable) {
-      setUnserviceable({ ...lookup, message: res.message });
+      setUnserviceable({ ...lookup, message: res.message, browseStore: res.nearestStore ?? null });
       setRequested(false);
       return;
     }
+    await choose(lookup, res.store, true);
+  }
+
+  /** Save the location and open the shop. Outside the delivery area (deliverable = false) it is browse-only. */
+  async function choose(lookup: Lookup, store: StoreInfo, deliverable: boolean) {
+    const exact = lookup.lat !== undefined && lookup.lng !== undefined;
     setLocation({
-      lat: lookup.lat ?? res.store.lat,
-      lng: lookup.lng ?? res.store.lng,
+      lat: lookup.lat ?? store.lat,
+      lng: lookup.lng ?? store.lng,
+      exact,
       pincode: lookup.pincode ?? null,
       title: lookup.title,
       subtitle: lookup.subtitle,
-      storeId: res.store.id,
-      storeName: res.store.name,
+      storeId: store.id,
+      storeName: store.name,
+      deliverable,
     });
-    ensureStore(res.store.id);
+    ensureStore(store.id);
     await queryClient.invalidateQueries();
     router.replace('/(tabs)');
+  }
+
+  async function browseAnyway() {
+    if (!unserviceable?.browseStore) return;
+    setBusy('browse');
+    try {
+      await choose(unserviceable, unserviceable.browseStore, false);
+    } catch (e) {
+      Alert.alert('Something went wrong', errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function locateMe() {
@@ -159,6 +179,12 @@ export default function LocationScreen() {
               <Text style={{ fontSize: 40, textAlign: 'center' }}>🛶</Text>
               <Text style={[font.h3, { textAlign: 'center' }]}>Not delivering here yet</Text>
               <Text style={[font.small, { textAlign: 'center', fontSize: 13 }]}>{unserviceable.message}</Text>
+              {unserviceable.browseStore ? (
+                <>
+                  <Button title="Browse products anyway" icon="storefront-outline" loading={busy === 'browse'} onPress={browseAnyway} />
+                  <Text style={styles.browseHint}>See all products and prices. To order, choose a delivery address inside our area.</Text>
+                </>
+              ) : null}
               {requested ? (
                 <Text style={styles.requested}>✓ Thanks! We&apos;ll notify you when we arrive.</Text>
               ) : (
@@ -256,6 +282,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   requested: { color: colors.success, fontWeight: '700', textAlign: 'center' },
+  browseHint: { fontSize: 12.5, color: colors.textMuted, textAlign: 'center', lineHeight: 17, marginTop: -2 },
   address: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CART_BAR_SPACE, CartBar } from '@/components/CartBar';
+import { OutsideAreaNotice } from '@/components/OutsideAreaNotice';
 import { ProductRailCard } from '@/components/ProductCard';
 import { ErrorView, Ionicons, SectionHeader, Skeleton, type IconName } from '@/components/ui';
 import { colors, hairline, radius, spacing } from '@/constants/theme';
@@ -30,6 +31,7 @@ const BANNER_W = SCREEN_W - spacing.lg * 2;
 
 export default function HomeScreen() {
   const location = useLocationStore((s) => s.location);
+  const canDeliver = location?.deliverable !== false;
   const home = useHome();
   const delivery = useDeliveryOptions();
   const { data: notif } = useNotifications();
@@ -40,7 +42,7 @@ export default function HomeScreen() {
         <View style={styles.headerRow}>
           <Image source={require('@/assets/images/emblem.png')} style={styles.logo} contentFit="contain" accessibilityLabel="Meat Marine" />
           <Pressable style={{ flex: 1 }} onPress={() => router.push('/location')} accessibilityRole="button" accessibilityLabel="Change delivery location">
-            <Text style={styles.deliverTo}>Delivering to</Text>
+            <Text style={styles.deliverTo}>{canDeliver ? 'Delivering to' : 'Your location'}</Text>
             <View style={styles.locRow}>
               <Text style={styles.locTitle} numberOfLines={1}>
                 {location?.title ?? 'Select location'}
@@ -76,7 +78,17 @@ export default function HomeScreen() {
               tintColor={colors.primary}
             />
           }>
-          <DeliveryPromise options={delivery.data} />
+          {canDeliver ? (
+            <DeliveryPromise options={delivery.data} />
+          ) : (
+            <OutsideAreaNotice
+              title={`We don't deliver to ${location?.title ?? 'this place'} yet`}
+              message="You can still look at products and prices. To order, choose a place inside our delivery area."
+              action="Change"
+              onPress={() => router.push('/location')}
+              style={styles.notice}
+            />
+          )}
 
           {!home.data ? (
             <HomeSkeleton />
@@ -117,7 +129,7 @@ export default function HomeScreen() {
                 </View>
               )}
 
-              <Rail title="Bestsellers" subtitle="Most loved by Chennai kitchens" products={home.data.bestsellers} />
+              <Rail title="Bestsellers" subtitle="Most loved by our customers" products={home.data.bestsellers} />
               <TrustRow />
             </>
           )}
@@ -341,6 +353,7 @@ const styles = StyleSheet.create({
   },
   searchText: { color: colors.textMuted, fontSize: 15, flex: 1 },
   promiseSpacer: { height: spacing.lg },
+  notice: { marginHorizontal: spacing.lg, marginTop: spacing.lg },
   promise: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.lg },
   promiseItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: radius.md, padding: 10, ...hairline },
   promiseIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

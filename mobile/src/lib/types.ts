@@ -151,7 +151,13 @@ export interface StoreInfo {
 }
 
 export type Serviceability =
-  | { serviceable: false; message: string }
+  | {
+      serviceable: false;
+      message: string;
+      /** the store whose products can still be browsed (missing on older servers) */
+      nearestStore?: StoreInfo | null;
+      distanceKm?: number | null;
+    }
   | {
       serviceable: true;
       distanceKm: number;
