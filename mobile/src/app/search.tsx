@@ -1,15 +1,28 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CART_BAR_SPACE, CartBar } from '@/components/CartBar';
-import { ProductListCard } from '@/components/ProductCard';
-import { Chip, EmptyState, Ionicons } from '@/components/ui';
-import { colors, font, radius, spacing } from '@/constants/theme';
+import { ProductRowCard } from '@/components/ProductCard';
+import { Chip, EmptyState, Ionicons, tap } from '@/components/ui';
+import { colors, radius, spacing } from '@/constants/theme';
+import { productPhoto } from '@/lib/photos';
 import { useSearch } from '@/lib/queries';
 import { useUi } from '@/store/ui';
 
-const POPULAR = ['Vanjaram', 'Prawns', 'Nethili', 'Sankara', 'Chicken', 'Mutton', 'Nandu', 'Nattu Kozhi', 'Karuvadu'];
+/** Popular searches, each shown with a photo of what it finds. */
+const POPULAR = [
+  { term: 'Vanjaram', slug: 'seer-fish-vanjaram' },
+  { term: 'Prawns', slug: 'tiger-prawns-large' },
+  { term: 'Nethili', slug: 'anchovy-nethili' },
+  { term: 'Sankara', slug: 'red-snapper-sankara' },
+  { term: 'Chicken', slug: 'chicken-curry-cut-skinless' },
+  { term: 'Mutton', slug: 'mutton-curry-cut' },
+  { term: 'Nandu', slug: 'mud-crab-nandu' },
+  { term: 'Nattu Kozhi', slug: 'country-chicken-nattu-kozhi' },
+  { term: 'Karuvadu', slug: 'nethili-karuvadu' },
+];
 
 export default function SearchScreen() {
   const [text, setText] = useState('');
@@ -32,13 +45,13 @@ export default function SearchScreen() {
   }, [searching, data, query, addRecent]);
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.surface }}>
       <View style={styles.bar}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back">
-          <Ionicons name="arrow-back" size={26} color={colors.text} />
+        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
         </Pressable>
         <View style={styles.inputWrap}>
-          <Ionicons name="search" size={20} color={colors.textMuted} />
+          <Ionicons name="search" size={19} color={colors.textMuted} />
           <TextInput
             autoFocus
             value={text}
@@ -49,9 +62,11 @@ export default function SearchScreen() {
             returnKeyType="search"
             autoCorrect={false}
           />
-          {isFetching ? <ActivityIndicator size="small" color={colors.primary} /> : text ? (
-            <Pressable onPress={() => setText('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+          {isFetching ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : text ? (
+            <Pressable onPress={() => setText('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+              <Ionicons name="close-circle" size={19} color={colors.textFaint} />
             </Pressable>
           ) : null}
         </View>
@@ -62,9 +77,17 @@ export default function SearchScreen() {
           data={data?.products ?? []}
           keyExtractor={(p) => p.id}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          style={{ backgroundColor: colors.background }}
           contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: CART_BAR_SPACE + 40 }}
-          renderItem={({ item }) => <ProductListCard product={item} />}
-          ListHeaderComponent={data ? <Text style={font.small}>{data.products.length} results for &quot;{query}&quot;</Text> : undefined}
+          renderItem={({ item }) => <ProductRowCard product={item} />}
+          ListHeaderComponent={
+            data ? (
+              <Text style={styles.resultCount}>
+                {data.products.length} result{data.products.length === 1 ? '' : 's'} for <Text style={{ color: colors.text, fontWeight: '700' }}>&quot;{query}&quot;</Text>
+              </Text>
+            ) : undefined
+          }
           ListEmptyComponent={
             !isFetching ? (
               <EmptyState emoji="🔍" title="No matches" message={`We couldn't find "${query}". Try a local name like "Vanjaram" or "Eral".`} />
@@ -72,12 +95,12 @@ export default function SearchScreen() {
           }
         />
       ) : (
-        <View style={{ padding: spacing.lg, gap: spacing.xl }}>
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: spacing.lg, gap: spacing.xxl, paddingBottom: CART_BAR_SPACE + 40 }}>
           {recent.length > 0 && (
             <View>
               <View style={styles.headRow}>
-                <Text style={font.h3}>Recent searches</Text>
-                <Pressable onPress={clearRecent} hitSlop={8}>
+                <Text style={styles.heading}>Recent searches</Text>
+                <Pressable onPress={clearRecent} hitSlop={8} accessibilityRole="button">
                   <Text style={styles.clear}>Clear</Text>
                 </Pressable>
               </View>
@@ -89,15 +112,33 @@ export default function SearchScreen() {
             </View>
           )}
           <View>
-            <Text style={[font.h3, { marginBottom: spacing.sm }]}>Popular searches</Text>
-            <Text style={[font.small, { marginBottom: spacing.md }]}>You can search in English or Tamil names</Text>
-            <View style={styles.chips}>
-              {POPULAR.map((p) => (
-                <Chip key={p} label={p} icon="trending-up" onPress={() => setText(p)} />
-              ))}
+            <Text style={styles.heading}>Popular searches</Text>
+            <Text style={styles.hint}>Search in English or Tamil names</Text>
+            <View style={styles.grid}>
+              {POPULAR.map((p) => {
+                const photo = productPhoto(p.slug);
+                return (
+                  <Pressable
+                    key={p.term}
+                    style={({ pressed }) => [styles.popular, pressed && { opacity: 0.8 }]}
+                    onPress={() => {
+                      tap();
+                      setText(p.term);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Search ${p.term}`}>
+                    <View style={styles.popularRing}>
+                      {photo ? <Image source={photo} style={styles.popularImage} contentFit="cover" /> : <View style={styles.popularImage} />}
+                    </View>
+                    <Text style={styles.popularText} numberOfLines={1}>
+                      {p.term}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
-        </View>
+        </ScrollView>
       )}
       <CartBar inset />
     </SafeAreaView>
@@ -105,21 +146,39 @@ export default function SearchScreen() {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: spacing.sm,
+    paddingRight: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  back: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   inputWrap: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceMuted,
     borderRadius: radius.md,
     paddingHorizontal: 12,
-    height: 48,
-    borderWidth: 1.5,
-    borderColor: colors.borderStrong,
+    height: 46,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   input: { flex: 1, fontSize: 16, color: colors.text },
-  headRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
-  clear: { color: colors.primary, fontWeight: '700' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  resultCount: { fontSize: 13.5, color: colors.textMuted, marginBottom: 2 },
+  headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  heading: { fontSize: 17, fontWeight: '700', color: colors.text },
+  hint: { fontSize: 13, color: colors.textMuted, marginTop: 3 },
+  clear: { color: colors.primary, fontWeight: '700', fontSize: 14 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg, marginTop: spacing.lg },
+  popular: { width: '33.33%', alignItems: 'center' },
+  popularRing: { padding: 3, borderRadius: 40, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  popularImage: { width: 68, height: 68, borderRadius: 34, backgroundColor: colors.surfaceMuted },
+  popularText: { fontSize: 13.5, color: colors.text, fontWeight: '600', marginTop: 7 },
 });

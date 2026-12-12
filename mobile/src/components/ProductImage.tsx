@@ -2,9 +2,13 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { kindVisual } from '@/constants/theme';
+import { productPhoto } from '@/lib/photos';
 import { ProductArt } from './ProductArt';
 
-/** Product photo, or illustrated placeholder art until real photos are uploaded. */
+/**
+ * Product photo: the shop's own upload first, then the bundled placeholder photo for this product,
+ * then illustrated art.
+ */
 export function ProductImage({
   uri,
   kind,
@@ -19,11 +23,19 @@ export function ProductImage({
   emojiSize?: number;
 }) {
   const [failed, setFailed] = useState(false);
-  if (!uri || failed) return <ProductArt slug={slug} kind={kind} emojiSize={emojiSize} style={style} />;
+  const bundled = productPhoto(slug);
+  const source = uri && !failed ? { uri } : bundled;
+  if (!source) return <ProductArt slug={slug} kind={kind} emojiSize={emojiSize} style={style} />;
   const visual = kindVisual[kind ?? 'FISH'] ?? kindVisual.FISH;
   return (
     <View style={[styles.box, { backgroundColor: visual.bg }, style]}>
-      <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} onError={() => setFailed(true)} />
+      <Image
+        source={source}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        transition={uri ? 150 : 0}
+        onError={() => setFailed(true)}
+      />
     </View>
   );
 }

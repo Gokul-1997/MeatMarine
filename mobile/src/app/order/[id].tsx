@@ -91,7 +91,7 @@ export default function OrderScreen() {
         <View style={styles.refund}>
           <Ionicons name="scale" size={22} color={colors.success} />
           <Text style={styles.refundText}>
-            Fair weight refund of <Text style={{ fontWeight: '800' }}>{rupee(order.weightRefund)}</Text>{' '}
+            Fair weight refund of <Text style={{ fontWeight: '700' }}>{rupee(order.weightRefund)}</Text>{' '}
             {order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' ? 'has been reduced from your bill.' : 'has been added to your wallet.'}
           </Text>
         </View>
@@ -323,13 +323,13 @@ function RateOrder({ orderId, onDone }: { orderId: string; onDone: () => void })
 
 const styles = StyleSheet.create({
   success: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.successSoft, borderRadius: radius.lg, padding: spacing.lg },
-  successTitle: { fontSize: 16, fontWeight: '800', color: colors.success },
+  successTitle: { fontSize: 16, fontWeight: '700', color: colors.success },
   successSub: { fontSize: 13.5, color: colors.text, marginTop: 2, lineHeight: 19 },
   statusIcon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  statusTitle: { fontSize: 20, fontWeight: '800' },
+  statusTitle: { fontSize: 20, fontWeight: '700' },
   eta: { fontSize: 15, color: colors.text, marginTop: 2 },
   cancel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 44, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.dangerSoft, backgroundColor: colors.surface },
-  cancelText: { color: colors.danger, fontWeight: '800', fontSize: 15 },
+  cancelText: { color: colors.danger, fontWeight: '700', fontSize: 15 },
   detailRow: { flexDirection: 'row', gap: 10 },
   detailText: { flex: 1, fontSize: 14.5, color: colors.text, lineHeight: 20 },
   payLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
@@ -348,6 +348,6 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: spacing.md },
   thumb: { width: 60, height: 60, borderRadius: 12, overflow: 'hidden' },
   itemName: { fontSize: 15, fontWeight: '700', color: colors.text },
-  itemPrice: { fontSize: 15, fontWeight: '800', color: colors.text },
+  itemPrice: { fontSize: 15, fontWeight: '700', color: colors.text },
   comment: { minHeight: 80, borderWidth: 1.5, borderColor: colors.borderStrong, borderRadius: radius.md, padding: 12, fontSize: 15, textAlignVertical: 'top', color: colors.text },
 });

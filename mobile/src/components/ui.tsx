@@ -85,6 +85,7 @@ export function Stepper({
   min = 0,
   max = 20,
   onIncrement,
+  tone = 'outline',
   style,
 }: {
   value: number;
@@ -95,14 +96,18 @@ export function Stepper({
   max?: number;
   /** Override for "+" (e.g. open the options sheet instead) */
   onIncrement?: () => void;
+  /** solid = red with white text (on product cards and photos), outline = light (cart lines) */
+  tone?: 'outline' | 'solid';
   style?: StyleProp<ViewStyle>;
 }) {
   const sm = size === 'sm';
+  const solid = tone === 'solid';
+  const ink = solid ? '#fff' : colors.primary;
   const atMax = value >= max && !onIncrement;
   const atMin = min > 0 && value <= min;
   const removes = min === 0 && value <= 1;
   return (
-    <View style={[styles.stepper, { height: sm ? 36 : 44, width: sm ? 100 : 120 }, style]}>
+    <View style={[styles.stepper, solid && styles.stepperSolid, { height: sm ? 36 : 44, width: sm ? 100 : 120 }, style]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={removes ? 'Remove from cart' : 'Decrease quantity'}
@@ -113,9 +118,9 @@ export function Stepper({
           onChange(value - 1);
         }}
         style={[styles.stepperBtn, atMin && { opacity: 0.35 }]}>
-        <Ionicons name={removes ? 'trash-outline' : 'remove'} size={sm ? 17 : 20} color={colors.primary} />
+        <Ionicons name={removes ? 'trash-outline' : 'remove'} size={sm ? 17 : 20} color={ink} />
       </Pressable>
-      <Text style={[styles.stepperValue, { fontSize: sm ? 15 : 17 }]} accessibilityLabel={`Quantity ${value}`}>
+      <Text style={[styles.stepperValue, { fontSize: sm ? 15 : 17, color: ink }]} accessibilityLabel={`Quantity ${value}`}>
         {value}
       </Text>
       <Pressable
@@ -129,7 +134,7 @@ export function Stepper({
           else onChange(value + 1);
         }}
         style={[styles.stepperBtn, atMax && { opacity: 0.35 }]}>
-        <Ionicons name="add" size={sm ? 19 : 22} color={colors.primary} />
+        <Ionicons name="add" size={sm ? 19 : 22} color={ink} />
       </Pressable>
     </View>
   );
@@ -159,8 +164,8 @@ export function Chip({
         onPress?.();
       }}
       style={[styles.chip, selected && styles.chipSelected, style]}>
-      {icon && <Ionicons name={icon} size={15} color={selected ? '#fff' : colors.textMuted} />}
-      <Text style={[styles.chipText, selected && { color: '#fff', fontWeight: '700' }]}>{label}</Text>
+      {icon && <Ionicons name={icon} size={15} color={selected ? colors.primary : colors.textMuted} />}
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
     </Pressable>
   );
 }
@@ -217,12 +222,27 @@ export function SectionHeader({
   );
 }
 
-export function Price({ price, mrp, size = 'md', style }: { price: number; mrp?: number; size?: 'sm' | 'md' | 'lg'; style?: StyleProp<ViewStyle> }) {
+/** "₹699  ₹849  18% off" – selling price, struck-out MRP and the saving in green. */
+export function Price({
+  price,
+  mrp,
+  size = 'md',
+  showOff = true,
+  style,
+}: {
+  price: number;
+  mrp?: number;
+  size?: 'sm' | 'md' | 'lg';
+  showOff?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   const fs = size === 'sm' ? 16 : size === 'lg' ? 24 : 18;
+  const off = mrp && mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }, style]}>
-      <Text style={{ fontSize: fs, fontWeight: '800', color: colors.text }}>{rupee(price)}</Text>
-      {mrp && mrp > price ? <Text style={[styles.mrp, size === 'lg' && { fontSize: 15 }]}>{rupee(mrp)}</Text> : null}
+      <Text style={{ fontSize: fs, fontWeight: '700', color: colors.text }}>{rupee(price)}</Text>
+      {off > 0 ? <Text style={[styles.mrp, size === 'lg' && { fontSize: 15 }]}>{rupee(mrp!)}</Text> : null}
+      {off > 0 && showOff ? <Text style={[styles.off, size === 'lg' && { fontSize: 15 }]}>{off}% off</Text> : null}
     </View>
   );
 }
@@ -230,8 +250,8 @@ export function Price({ price, mrp, size = 'md', style }: { price: number; mrp?:
 export function Row({ label, value, bold, valueStyle, muted }: { label: string; value: string; bold?: boolean; valueStyle?: StyleProp<TextStyle>; muted?: boolean }) {
   return (
     <View style={styles.row}>
-      <Text style={[font.body, muted && { color: colors.textMuted }, bold && { fontWeight: '800', fontSize: 16 }]}>{label}</Text>
-      <Text style={[font.body, bold && { fontWeight: '800', fontSize: 16 }, valueStyle]}>{value}</Text>
+      <Text style={[font.body, muted && { color: colors.textMuted }, bold && { fontWeight: '700', fontSize: 16 }]}>{label}</Text>
+      <Text style={[font.body, bold && { fontWeight: '700', fontSize: 16 }, valueStyle]}>{value}</Text>
     </View>
   );
 }
@@ -292,7 +312,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     paddingHorizontal: spacing.lg,
   },
-  buttonText: { fontWeight: '800', letterSpacing: 0.1 },
+  buttonText: { fontWeight: '700', letterSpacing: 0.1 },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -301,8 +321,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.primary,
   },
+  stepperSolid: { backgroundColor: colors.primary, borderColor: colors.primary },
   stepperBtn: { width: 36, height: '100%', alignItems: 'center', justifyContent: 'center' },
-  stepperValue: { flex: 1, color: colors.primary, fontWeight: '800', textAlign: 'center' },
+  stepperValue: { flex: 1, color: colors.primary, fontWeight: '700', textAlign: 'center' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -314,16 +335,18 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
   },
-  chipSelected: { backgroundColor: colors.text, borderColor: colors.text },
-  chipText: { fontSize: 14, color: colors.text, fontWeight: '600' },
+  chipSelected: { backgroundColor: colors.primaryTint, borderColor: colors.primary },
+  chipText: { fontSize: 14, color: colors.text, fontWeight: '500' },
+  chipTextSelected: { color: colors.primaryDark, fontWeight: '700' },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' },
-  badgeText: { fontSize: 11.5, fontWeight: '800' },
+  badgeText: { fontSize: 12, fontWeight: '700' },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, ...hairline },
   sectionHeader: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: spacing.lg, marginBottom: spacing.md },
-  sectionTitle: { fontSize: 19, fontWeight: '800', color: colors.text, letterSpacing: -0.2 },
+  sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.text, letterSpacing: -0.3 },
   sectionAction: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 2 },
   sectionActionText: { color: colors.primary, fontWeight: '700', fontSize: 14 },
   mrp: { fontSize: 13, color: colors.textFaint, textDecorationLine: 'line-through' },
+  off: { fontSize: 13, color: colors.saving, fontWeight: '600' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.md },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },

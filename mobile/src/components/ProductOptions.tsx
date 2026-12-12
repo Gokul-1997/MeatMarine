@@ -4,6 +4,12 @@ import { netWeightFor, rupee, weight } from '@/lib/format';
 import type { Product } from '@/lib/types';
 import { Ionicons, tap } from './ui';
 
+/** "2 pcs (600-800 g)" → ["2 pcs", "600-800 g"] so the size reads on two tidy lines. */
+export function splitLabel(label: string): [string, string | null] {
+  const m = label.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  return m ? [m[1], m[2]] : [label, null];
+}
+
 const cutHeading = (p: Product) =>
   p.kind === 'FISH' || p.kind === 'SEAFOOD' ? 'How should we clean & cut it?' : 'Choose your cut';
 
@@ -35,6 +41,7 @@ export function ProductOptions({
           <View style={styles.variantRow}>
             {product.variants.map((v) => {
               const selected = v.id === variant.id;
+              const [main, sub] = splitLabel(v.label);
               return (
                 <Pressable
                   key={v.id}
@@ -51,7 +58,8 @@ export function ProductOptions({
                       <Ionicons name="checkmark" size={13} color="#fff" />
                     </View>
                   )}
-                  <Text style={[styles.variantLabel, selected && { color: colors.primaryDark }]}>{v.label}</Text>
+                  <Text style={[styles.variantLabel, selected && { color: colors.primaryDark }]}>{main}</Text>
+                  {sub ? <Text style={styles.variantSub}>{sub}</Text> : null}
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 4 }}>
                     <Text style={styles.variantPrice}>{rupee(v.price)}</Text>
                     {v.mrp > v.price && <Text style={styles.variantMrp}>{rupee(v.mrp)}</Text>}
@@ -128,7 +136,7 @@ export function ProductOptions({
 }
 
 const styles = StyleSheet.create({
-  heading: { fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: 12 },
+  heading: { fontSize: 17, fontWeight: '700', color: colors.text, marginBottom: 12 },
   step: { color: colors.primary },
   variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   variant: {
@@ -143,7 +151,8 @@ const styles = StyleSheet.create({
   },
   selected: { borderColor: colors.primary, backgroundColor: colors.primaryTint },
   check: { position: 'absolute', top: 8, right: 8, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  variantLabel: { fontSize: 16, fontWeight: '800', color: colors.text, paddingRight: 22 },
+  variantLabel: { fontSize: 16, fontWeight: '700', color: colors.text, paddingRight: 22 },
+  variantSub: { fontSize: 12.5, color: colors.textMuted, marginTop: 1 },
   variantPrice: { fontSize: 15, fontWeight: '700', color: colors.text },
   variantMrp: { fontSize: 12.5, color: colors.textFaint, textDecorationLine: 'line-through' },
   variantStock: { fontSize: 12, color: colors.warning, fontWeight: '700', marginTop: 4 },
@@ -162,9 +171,9 @@ const styles = StyleSheet.create({
   cutName: { fontSize: 15.5, fontWeight: '700', color: colors.text },
   cutDesc: { fontSize: 13, color: colors.textMuted, marginTop: 2, lineHeight: 18 },
   cutNet: { fontSize: 13, fontWeight: '700', color: colors.ocean },
-  cutExtra: { fontSize: 13, fontWeight: '800', color: colors.text },
+  cutExtra: { fontSize: 13, fontWeight: '700', color: colors.text },
   netBox: { flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: colors.oceanSoft, padding: 14, borderRadius: radius.md },
   netIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  netTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
+  netTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   netSub: { fontSize: 13, color: colors.textMuted, marginTop: 2, lineHeight: 18 },
 });

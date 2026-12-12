@@ -60,5 +60,5 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 22, fontWeight: '900', color: colors.text },
   step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stepNum: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  stepNumText: { color: colors.primaryDark, fontWeight: '800', fontSize: 14 },
+  stepNumText: { color: colors.primaryDark, fontWeight: '700', fontSize: 14 },
 });

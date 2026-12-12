@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   thumb: { width: 64, height: 56, borderRadius: radius.sm },
-  title: { fontSize: 18, fontWeight: '800', color: colors.text },
+  title: { fontSize: 18, fontWeight: '700', color: colors.text },
   local: { fontSize: 13.5, color: colors.ocean, marginTop: 2, fontWeight: '500' },
   close: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
   footer: {

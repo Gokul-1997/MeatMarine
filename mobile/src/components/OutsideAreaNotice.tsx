@@ -38,7 +38,7 @@ export function OutsideAreaNotice({
 const styles = StyleSheet.create({
   box: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: spacing.md, backgroundColor: colors.warningSoft, borderRadius: radius.md },
   icon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 15, fontWeight: '800', color: colors.text },
+  title: { fontSize: 15, fontWeight: '700', color: colors.text },
   message: { fontSize: 13, color: colors.textMuted, marginTop: 2, lineHeight: 18 },
-  action: { color: colors.primary, fontWeight: '800', fontSize: 14.5 },
+  action: { color: colors.primary, fontWeight: '700', fontSize: 14.5 },
 });

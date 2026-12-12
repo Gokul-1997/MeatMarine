@@ -88,7 +88,7 @@ export function DeliveryPicker({
                   onSlot({ date: s.date, startTime: s.startTime, label: `${activeDay.label}, ${s.label}` });
                 }}
                 style={[styles.slot, selected && styles.slotActive, !s.available && styles.slotDisabled]}>
-                <Text style={[styles.slotText, selected && { color: colors.primaryDark, fontWeight: '800' }, !s.available && { color: colors.textFaint, textDecorationLine: 'line-through' }]}>
+                <Text style={[styles.slotText, selected && { color: colors.primaryDark, fontWeight: '700' }, !s.available && { color: colors.textFaint, textDecorationLine: 'line-through' }]}>
                   {s.label}
                 </Text>
                 {s.available && s.remaining <= 5 ? <Text style={styles.slotHint}>Only {s.remaining} left</Text> : null}
@@ -142,10 +142,10 @@ export function FreeDeliveryProgress({ quote }: { quote: Quote }) {
         <Ionicons name={done ? 'checkmark-circle' : 'bicycle'} size={20} color={done ? colors.success : colors.ocean} />
         <Text style={styles.progressText}>
           {done ? (
-            <Text style={{ color: colors.success, fontWeight: '800' }}>You get FREE delivery!</Text>
+            <Text style={{ color: colors.success, fontWeight: '700' }}>You get FREE delivery!</Text>
           ) : (
             <>
-              Add <Text style={{ fontWeight: '800' }}>{rupee(remaining)}</Text> more for <Text style={{ fontWeight: '800', color: colors.success }}>FREE delivery</Text>
+              Add <Text style={{ fontWeight: '700' }}>{rupee(remaining)}</Text> more for <Text style={{ fontWeight: '700', color: colors.success }}>FREE delivery</Text>
             </>
           )}
         </Text>
@@ -172,9 +172,9 @@ const styles = StyleSheet.create({
   },
   optionActive: { borderColor: colors.primary, backgroundColor: colors.primaryTint },
   optionIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
-  optionTitle: { fontSize: 15.5, fontWeight: '800', color: colors.text },
+  optionTitle: { fontSize: 15.5, fontWeight: '700', color: colors.text },
   optionSub: { fontSize: 13, color: colors.textMuted, marginTop: 1 },
-  fee: { fontSize: 14, fontWeight: '800', color: colors.text },
+  fee: { fontSize: 14, fontWeight: '700', color: colors.text },
   slots: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: spacing.md },
   slot: {
     width: '48.5%',
@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
   slotText: { fontSize: 14.5, color: colors.text, fontWeight: '600' },
   slotHint: { fontSize: 12, color: colors.warning, marginTop: 2, fontWeight: '700' },
   savings: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: spacing.md, backgroundColor: colors.successSoft, borderRadius: radius.sm, padding: 10 },
-  savingsText: { color: colors.success, fontWeight: '800', fontSize: 14 },
+  savingsText: { color: colors.success, fontWeight: '700', fontSize: 14 },
   progressWrap: { gap: 10, backgroundColor: colors.oceanSoft, borderRadius: radius.md, padding: spacing.md },
   progressText: { flex: 1, fontSize: 14, color: colors.text },
   track: { height: 6, borderRadius: 3, backgroundColor: '#fff', overflow: 'hidden' },

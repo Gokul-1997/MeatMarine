@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   selected: { borderColor: colors.primary, borderWidth: 1.5, backgroundColor: colors.primaryTint },
   icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontSize: 16, fontWeight: '800', color: colors.text },
+  title: { fontSize: 16, fontWeight: '700', color: colors.text },
   address: { fontSize: 14.5, color: colors.text, lineHeight: 20 },
   person: { fontSize: 13, color: colors.textMuted },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },

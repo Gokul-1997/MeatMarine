@@ -54,5 +54,5 @@ const styles = StyleSheet.create({
   txn: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.md, ...hairline },
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   reason: { fontSize: 14.5, fontWeight: '600', color: colors.text, lineHeight: 20 },
-  amount: { fontSize: 16, fontWeight: '800' },
+  amount: { fontSize: 16, fontWeight: '700' },
 });

@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   iconWrap: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  total: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  total: { color: '#fff', fontSize: 17, fontWeight: '700' },
   count: { color: '#FFE3E1', fontSize: 12.5, fontWeight: '600', marginTop: 1 },
-  cta: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  cta: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });

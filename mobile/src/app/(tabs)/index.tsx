@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
   FlatList,
@@ -15,19 +15,23 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CART_BAR_SPACE, CartBar } from '@/components/CartBar';
+import { Fade } from '@/components/Fade';
 import { OutsideAreaNotice } from '@/components/OutsideAreaNotice';
 import { ProductRailCard } from '@/components/ProductCard';
 import { ErrorView, Ionicons, SectionHeader, Skeleton, type IconName } from '@/components/ui';
-import { colors, hairline, radius, spacing } from '@/constants/theme';
+import { colors, radius, softShadow, spacing } from '@/constants/theme';
 import { errorMessage } from '@/lib/api';
 import { openDeeplink } from '@/lib/deeplink';
 import { rupee } from '@/lib/format';
+import { bannerPhoto, categoryPhoto } from '@/lib/photos';
 import { useDeliveryOptions, useHome, useNotifications } from '@/lib/queries';
-import type { Banner, Category, DeliveryOptions, Product } from '@/lib/types';
+import type { Banner, Category, CouponSummary, DeliveryOptions, Product } from '@/lib/types';
 import { useLocationStore } from '@/store/location';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const BANNER_W = SCREEN_W - spacing.lg * 2;
+const BANNER_GAP = spacing.md;
+const SEARCH_HINTS = ['Vanjaram', 'Prawns', 'Chicken curry cut', 'Nethili', 'Mutton', 'Sankara', 'Nandu'];
 
 export default function HomeScreen() {
   const location = useLocationStore((s) => s.location);
@@ -37,30 +41,29 @@ export default function HomeScreen() {
   const { data: notif } = useNotifications();
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <SafeAreaView edges={['top']} style={styles.header}>
         <View style={styles.headerRow}>
           <Image source={require('@/assets/images/emblem.png')} style={styles.logo} contentFit="contain" accessibilityLabel="Meat Marine" />
           <Pressable style={{ flex: 1 }} onPress={() => router.push('/location')} accessibilityRole="button" accessibilityLabel="Change delivery location">
-            <Text style={styles.deliverTo}>{canDeliver ? 'Delivering to' : 'Your location'}</Text>
             <View style={styles.locRow}>
+              <Ionicons name="location" size={16} color={colors.primary} />
               <Text style={styles.locTitle} numberOfLines={1}>
                 {location?.title ?? 'Select location'}
               </Text>
-              <Ionicons name="chevron-down" size={18} color={colors.text} />
+              <Ionicons name="chevron-down" size={17} color={colors.text} />
             </View>
+            <Text style={styles.locSub} numberOfLines={1}>
+              {canDeliver ? location?.subtitle || 'Tap to choose where to deliver' : 'Outside our delivery area · browsing only'}
+            </Text>
           </Pressable>
           <Pressable onPress={() => router.push('/notifications')} hitSlop={8} style={styles.iconBtn} accessibilityLabel="Notifications">
-            <Ionicons name="notifications-outline" size={23} color={colors.text} />
+            <Ionicons name="notifications-outline" size={22} color={colors.text} />
             {notif?.unread ? <View style={styles.dot} /> : null}
           </Pressable>
         </View>
-        <Pressable onPress={() => router.push('/search')} style={styles.search} accessibilityRole="search" accessibilityLabel="Search products">
-          <Ionicons name="search" size={20} color={colors.textMuted} />
-          <Text style={styles.searchText} numberOfLines={1}>
-            Search fish, prawns, chicken, mutton…
-          </Text>
-        </Pressable>
+        <SearchBar />
+        {canDeliver ? <DeliveryStrip options={delivery.data} /> : null}
       </SafeAreaView>
 
       {home.error && !home.data ? (
@@ -78,9 +81,7 @@ export default function HomeScreen() {
               tintColor={colors.primary}
             />
           }>
-          {canDeliver ? (
-            <DeliveryPromise options={delivery.data} />
-          ) : (
+          {!canDeliver && (
             <OutsideAreaNotice
               title={`We don't deliver to ${location?.title ?? 'this place'} yet`}
               message="You can still look at products and prices. To order, choose a place inside our delivery area."
@@ -94,8 +95,8 @@ export default function HomeScreen() {
             <HomeSkeleton />
           ) : (
             <>
-              <CategoryGrid categories={home.data.categories} />
               {home.data.banners.length > 0 && <BannerCarousel banners={home.data.banners} />}
+              <CategoryGrid categories={home.data.categories} />
 
               <Rail
                 title="Today's fresh catch"
@@ -104,33 +105,10 @@ export default function HomeScreen() {
                 onAll={() => router.push({ pathname: '/category/[slug]', params: { slug: 'fish' } })}
               />
               <Rail title="Order again" subtitle="Your favourites, one tap away" products={home.data.orderAgain} />
-
-              {home.data.coupons.length > 0 && (
-                <View style={styles.section}>
-                  <SectionHeader title="Offers for you" action="All offers" onAction={() => router.push('/offers')} />
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hList}>
-                    {home.data.coupons.map((c) => (
-                      <Pressable key={c.code} style={styles.coupon} onPress={() => router.push('/offers')}>
-                        <View style={styles.couponStub}>
-                          <Ionicons name="pricetag" size={20} color="#fff" />
-                        </View>
-                        <View style={styles.couponBody}>
-                          <Text style={styles.couponTitle} numberOfLines={1}>
-                            {c.title}
-                          </Text>
-                          <Text style={styles.couponSub} numberOfLines={1}>
-                            Code <Text style={styles.couponCode}>{c.code}</Text>
-                            {c.minOrderValue ? ` · above ${rupee(c.minOrderValue)}` : ''}
-                          </Text>
-                        </View>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
-
+              {home.data.coupons.length > 0 && <Offers coupons={home.data.coupons} />}
               <Rail title="Bestsellers" subtitle="Most loved by our customers" products={home.data.bestsellers} />
-              <TrustRow />
+              <PromiseSection />
+              <Footer />
             </>
           )}
         </ScrollView>
@@ -141,71 +119,41 @@ export default function HomeScreen() {
   );
 }
 
-function DeliveryPromise({ options }: { options?: DeliveryOptions }) {
-  if (!options) return <View style={styles.promiseSpacer} />;
-  const nextDay = options.days.find((d) => d.slots.some((s) => s.available));
-  const nextSlot = nextDay?.slots.find((s) => s.available);
-  const express = options.express.available;
-  const items: { icon: IconName; title: string; sub: string; color: string; bg: string }[] = [];
-  if (express) {
-    items.push({ icon: 'flash', title: `In ${options.express.etaMinutes} mins`, sub: 'Express delivery', color: colors.primary, bg: colors.primarySoft });
-  }
-  items.push(
-    nextSlot
-      ? { icon: 'time', title: nextSlot.label, sub: `${nextDay!.label} · next slot`, color: colors.ocean, bg: colors.oceanSoft }
-      : { icon: 'time', title: 'Slots are full', sub: 'Please check again soon', color: colors.warning, bg: colors.warningSoft },
-  );
+/** Looks like a search box; opens the search screen. The suggestion changes every few seconds. */
+function SearchBar() {
+  const [hint, setHint] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setHint((h) => (h + 1) % SEARCH_HINTS.length), 2600);
+    return () => clearInterval(t);
+  }, []);
   return (
-    <View style={styles.promise}>
-      {items.map((i) => (
-        <View key={i.icon} style={styles.promiseItem}>
-          <View style={[styles.promiseIcon, { backgroundColor: i.bg }]}>
-            <Ionicons name={i.icon} size={18} color={i.color} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.promiseTitle} numberOfLines={1}>
-              {i.title}
-            </Text>
-            <Text style={styles.promiseSub} numberOfLines={1}>
-              {i.sub}
-            </Text>
-          </View>
-        </View>
-      ))}
-    </View>
+    <Pressable onPress={() => router.push('/search')} style={styles.search} accessibilityRole="search" accessibilityLabel="Search products">
+      <Ionicons name="search" size={20} color={colors.textMuted} />
+      <Text style={styles.searchText} numberOfLines={1}>
+        Search for <Text style={styles.searchHint}>&quot;{SEARCH_HINTS[hint]}&quot;</Text>
+      </Text>
+    </Pressable>
   );
 }
 
-function CategoryGrid({ categories }: { categories: Category[] }) {
+function DeliveryStrip({ options }: { options?: DeliveryOptions }) {
+  if (!options) return <View style={styles.stripSpacer} />;
+  const day = options.days.find((d) => d.slots.some((s) => s.available));
+  const slot = day?.slots.find((s) => s.available);
+  const parts: { icon: IconName; color: string; strong: string; text: string }[] = [];
+  if (options.express.available) parts.push({ icon: 'flash', color: colors.bolt, strong: `${options.express.etaMinutes} min`, text: 'express delivery' });
+  if (day && slot) parts.push({ icon: 'time', color: colors.ocean, strong: slot.label, text: day.label.toLowerCase() });
+  if (!parts.length) parts.push({ icon: 'time', color: colors.warning, strong: 'Slots are full', text: 'check again soon' });
   return (
-    <View style={styles.section}>
-      <SectionHeader title="Shop by category" />
-      <View style={styles.grid}>
-        {categories.map((c) => (
-          <Pressable
-            key={c.id}
-            style={({ pressed }) => [styles.cat, pressed && { opacity: 0.7 }]}
-            onPress={() => router.push({ pathname: '/category/[slug]', params: { slug: c.slug } })}
-            accessibilityRole="button"
-            accessibilityLabel={c.name}>
-            <View style={[styles.catIcon, { backgroundColor: c.color ?? colors.primarySoft }]}>
-              {c.imageUrl ? (
-                <Image source={{ uri: c.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-              ) : (
-                <Text style={styles.catEmoji}>{c.emoji ?? '🐟'}</Text>
-              )}
-            </View>
-            <Text style={styles.catName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {c.name}
-            </Text>
-            {c.localName ? (
-              <Text style={styles.catLocal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                {c.localName}
-              </Text>
-            ) : null}
-          </Pressable>
-        ))}
-      </View>
+    <View style={styles.strip}>
+      {parts.map((p, i) => (
+        <View key={p.icon + i} style={[styles.stripItem, i > 0 && styles.stripDivider]}>
+          <Ionicons name={p.icon} size={15} color={p.color} />
+          <Text style={styles.stripText} numberOfLines={1}>
+            <Text style={styles.stripStrong}>{p.strong}</Text> {p.text}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -213,44 +161,42 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
 function BannerCarousel({ banners }: { banners: Banner[] }) {
   const [index, setIndex] = useState(0);
   const listRef = useRef<FlatList<Banner>>(null);
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
-    setIndex(Math.round(e.nativeEvent.contentOffset.x / (BANNER_W + spacing.md)));
+  const dragging = useRef(false);
+  const step = BANNER_W + BANNER_GAP;
+
+  // move on every few seconds, unless the customer is swiping
+  useEffect(() => {
+    if (banners.length < 2) return;
+    const t = setInterval(() => {
+      if (dragging.current) return;
+      setIndex((i) => {
+        const next = (i + 1) % banners.length;
+        listRef.current?.scrollToOffset({ offset: next * step, animated: true });
+        return next;
+      });
+    }, 4500);
+    return () => clearInterval(t);
+  }, [banners.length, step]);
+
+  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    dragging.current = false;
+    setIndex(Math.round(e.nativeEvent.contentOffset.x / step));
+  };
+
   return (
-    <View style={styles.section}>
+    <View style={styles.bannerSection}>
       <FlatList
         ref={listRef}
         data={banners}
         keyExtractor={(b) => b.id}
         horizontal
         showsHorizontalScrollIndicator={false}
-        snapToInterval={BANNER_W + spacing.md}
+        snapToInterval={step}
         decelerationRate="fast"
         contentContainerStyle={styles.hList}
-        onMomentumScrollEnd={onScroll}
-        renderItem={({ item }) => (
-          <Pressable onPress={() => openDeeplink(item.deeplink)} style={[styles.banner, { backgroundColor: item.bgColor }]} accessibilityRole="button" accessibilityLabel={item.title}>
-            {item.imageUrl ? (
-              <Image source={{ uri: item.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-            ) : (
-              <>
-                <View style={styles.bannerGlow} />
-                <Image source={require('@/assets/images/emblem.png')} style={styles.bannerArt} contentFit="contain" />
-                <Text style={[styles.bannerTitle, { color: item.textColor }]} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                {item.subtitle ? (
-                  <Text style={[styles.bannerSub, { color: item.textColor }]} numberOfLines={2}>
-                    {item.subtitle}
-                  </Text>
-                ) : null}
-                <View style={styles.bannerCta}>
-                  <Text style={styles.bannerCtaText}>Shop now</Text>
-                  <Ionicons name="arrow-forward" size={14} color={colors.text} />
-                </View>
-              </>
-            )}
-          </Pressable>
-        )}
+        onScrollBeginDrag={() => (dragging.current = true)}
+        onMomentumScrollEnd={onScrollEnd}
+        renderItem={({ item }) => <BannerCard banner={item} />}
       />
       {banners.length > 1 && (
         <View style={styles.dots}>
@@ -259,6 +205,86 @@ function BannerCarousel({ banners }: { banners: Banner[] }) {
           ))}
         </View>
       )}
+    </View>
+  );
+}
+
+function BannerCard({ banner }: { banner: Banner }) {
+  const photo = banner.imageUrl ? null : bannerPhoto(banner.deeplink);
+  return (
+    <Pressable
+      onPress={() => openDeeplink(banner.deeplink)}
+      style={({ pressed }) => [styles.banner, { backgroundColor: banner.bgColor }, pressed && { opacity: 0.94 }]}
+      accessibilityRole="button"
+      accessibilityLabel={banner.title}>
+      {banner.imageUrl ? (
+        <Image source={{ uri: banner.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : (
+        <>
+          {photo ? (
+            <View style={styles.bannerPhotoWrap}>
+              <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" />
+              <Fade color={banner.bgColor} to="right" style={{ right: '45%' }} />
+            </View>
+          ) : (
+            <>
+              <View style={styles.bannerGlow} />
+              <Image source={require('@/assets/images/emblem.png')} style={styles.bannerArt} contentFit="contain" />
+            </>
+          )}
+          <View style={styles.bannerText}>
+            <Text style={[styles.bannerTitle, { color: banner.textColor }]} numberOfLines={2}>
+              {banner.title}
+            </Text>
+            {banner.subtitle ? (
+              <Text style={[styles.bannerSub, { color: banner.textColor }]} numberOfLines={2}>
+                {banner.subtitle}
+              </Text>
+            ) : null}
+            <View style={styles.bannerCta}>
+              <Text style={styles.bannerCtaText}>{banner.deeplink?.startsWith('coupon/') ? 'Grab offer' : banner.deeplink?.startsWith('page/') ? 'Know more' : 'Shop now'}</Text>
+              <Ionicons name="arrow-forward" size={14} color={colors.text} />
+            </View>
+          </View>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+function CategoryGrid({ categories }: { categories: Category[] }) {
+  return (
+    <View style={styles.section}>
+      <SectionHeader title="Shop by category" subtitle="Fresh every morning, cleaned your way" />
+      <View style={styles.grid}>
+        {categories.map((c) => {
+          const photo = c.imageUrl ? { uri: c.imageUrl } : categoryPhoto(c.slug);
+          return (
+            <Pressable
+              key={c.id}
+              style={({ pressed }) => [styles.cat, pressed && { opacity: 0.7 }]}
+              onPress={() => router.push({ pathname: '/category/[slug]', params: { slug: c.slug } })}
+              accessibilityRole="button"
+              accessibilityLabel={c.name}>
+              <View style={[styles.catRing, { backgroundColor: c.color ?? colors.primarySoft }]}>
+                {photo ? (
+                  <Image source={photo} style={styles.catPhoto} contentFit="cover" transition={c.imageUrl ? 150 : 0} />
+                ) : (
+                  <Text style={styles.catEmoji}>{c.emoji ?? '🐟'}</Text>
+                )}
+              </View>
+              <Text style={styles.catName} numberOfLines={2}>
+                {c.name}
+              </Text>
+              {c.localName ? (
+                <Text style={styles.catLocal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                  {c.localName}
+                </Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -273,35 +299,71 @@ function Rail({ title, subtitle, products, onAll }: { title: string; subtitle?: 
         keyExtractor={(p) => p.id}
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.hList}
+        contentContainerStyle={[styles.hList, { gap: spacing.lg }]}
         renderItem={({ item }) => <ProductRailCard product={item} />}
       />
     </View>
   );
 }
 
-function TrustRow() {
-  const items = [
-    { icon: 'scale-outline' as const, title: 'Fair weight', sub: 'Short weight? Auto refund', onPress: () => router.push('/fair-weight') },
-    { icon: 'cut-outline' as const, title: 'Cleaned your way', sub: '6+ cleaning & cut styles' },
-    { icon: 'snow-outline' as const, title: 'Chilled delivery', sub: 'Packed at 0–4°C' },
-    { icon: 'shield-checkmark-outline' as const, title: 'No chemicals', sub: 'No formalin, no ammonia' },
-  ];
+function Offers({ coupons }: { coupons: CouponSummary[] }) {
   return (
-    <View style={styles.trust}>
-      <Text style={styles.trustHeading}>The Meat Marine promise</Text>
-      <View style={styles.trustGrid}>
-        {items.map((i) => (
-          <Pressable key={i.title} style={styles.trustItem} onPress={i.onPress} disabled={!i.onPress}>
-            <View style={styles.trustIcon}>
-              <Ionicons name={i.icon} size={22} color={colors.primary} />
+    <View style={styles.section}>
+      <SectionHeader title="Offers for you" action="All offers" onAction={() => router.push('/offers')} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hList}>
+        {coupons.map((c) => (
+          <Pressable key={c.code} style={styles.coupon} onPress={() => router.push('/offers')} accessibilityRole="button" accessibilityLabel={`${c.title}, code ${c.code}`}>
+            <View style={styles.couponStub}>
+              <Ionicons name="pricetag" size={20} color="#fff" />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.trustTitle}>{i.title}</Text>
-              <Text style={styles.trustSub}>{i.sub}</Text>
+            <View style={styles.couponBody}>
+              <Text style={styles.couponTitle} numberOfLines={1}>
+                {c.title}
+              </Text>
+              <Text style={styles.couponSub} numberOfLines={1}>
+                Use code <Text style={styles.couponCode}>{c.code}</Text>
+              </Text>
+              {c.minOrderValue ? <Text style={styles.couponMin}>On orders above {rupee(c.minOrderValue)}</Text> : null}
             </View>
           </Pressable>
         ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function PromiseSection() {
+  const items: { icon: IconName; title: string; sub: string; onPress?: () => void }[] = [
+    { icon: 'scale-outline', title: 'Fair weight', sub: 'Short weight? Auto refund', onPress: () => router.push('/fair-weight') },
+    { icon: 'cut-outline', title: 'Cleaned your way', sub: '6+ cleaning & cut styles' },
+    { icon: 'snow-outline', title: 'Chilled delivery', sub: 'Packed at 0–4°C' },
+    { icon: 'shield-checkmark-outline', title: 'No chemicals', sub: 'No formalin, no ammonia' },
+  ];
+  return (
+    <View style={styles.section}>
+      <SectionHeader title="The Meat Marine promise" />
+      <View style={styles.promiseGrid}>
+        {items.map((i) => (
+          <Pressable key={i.title} style={styles.promiseItem} onPress={i.onPress} disabled={!i.onPress} accessibilityRole={i.onPress ? 'button' : 'text'}>
+            <View style={styles.promiseIcon}>
+              <Ionicons name={i.icon} size={22} color={colors.primary} />
+            </View>
+            <Text style={styles.promiseTitle}>{i.title}</Text>
+            <Text style={styles.promiseSub}>{i.sub}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Footer() {
+  return (
+    <View style={styles.footer}>
+      <Text style={styles.footerBig}>Fresh from{'\n'}our shop to{'\n'}your kitchen</Text>
+      <View style={styles.footerBrand}>
+        <Image source={require('@/assets/images/emblem.png')} style={styles.footerLogo} contentFit="contain" />
+        <Text style={styles.footerText}>Meat & Marine · Fish Market</Text>
       </View>
     </View>
   );
@@ -310,20 +372,24 @@ function TrustRow() {
 function HomeSkeleton() {
   return (
     <View style={{ paddingHorizontal: spacing.lg, gap: spacing.lg, marginTop: spacing.lg }}>
-      <Skeleton width={160} height={20} />
+      <Skeleton height={168} radius={radius.lg} />
+      <Skeleton width={180} height={22} style={{ marginTop: spacing.sm }} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         {[0, 1, 2, 3].map((i) => (
           <View key={i} style={{ alignItems: 'center', gap: 8 }}>
-            <Skeleton width={72} height={72} radius={20} />
+            <Skeleton width={74} height={74} radius={37} />
             <Skeleton width={56} height={12} />
           </View>
         ))}
       </View>
-      <Skeleton height={150} radius={radius.lg} />
-      <Skeleton width={190} height={20} />
-      <View style={{ flexDirection: 'row', gap: spacing.md }}>
+      <Skeleton width={200} height={22} style={{ marginTop: spacing.sm }} />
+      <View style={{ flexDirection: 'row', gap: spacing.lg }}>
         {[0, 1].map((i) => (
-          <Skeleton key={i} width={168} height={250} radius={radius.lg} />
+          <View key={i} style={{ gap: 10 }}>
+            <Skeleton width={236} height={175} radius={radius.md} />
+            <Skeleton width={160} height={16} />
+            <Skeleton width={110} height={14} />
+          </View>
         ))}
       </View>
     </View>
@@ -333,10 +399,10 @@ function HomeSkeleton() {
 const styles = StyleSheet.create({
   header: { backgroundColor: colors.surface, paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: spacing.sm },
-  logo: { width: 42, height: 42 },
-  deliverTo: { color: colors.textMuted, fontSize: 12.5, fontWeight: '600' },
+  logo: { width: 40, height: 40 },
   locRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  locTitle: { color: colors.text, fontSize: 17, fontWeight: '800', flexShrink: 1 },
+  locTitle: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1, marginLeft: 1 },
+  locSub: { color: colors.textMuted, fontSize: 12.5, marginTop: 1 },
   iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted },
   dot: { position: 'absolute', top: 9, right: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.primary, borderWidth: 1.5, borderColor: '#fff' },
   search: {
@@ -344,50 +410,65 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.md,
-    height: 48,
+    borderRadius: 12,
+    height: 46,
     paddingHorizontal: 14,
     marginTop: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
   },
   searchText: { color: colors.textMuted, fontSize: 15, flex: 1 },
-  promiseSpacer: { height: spacing.lg },
+  searchHint: { color: colors.text, fontWeight: '500' },
+  strip: { flexDirection: 'row', marginTop: 10 },
+  stripSpacer: { height: 10 + 18 },
+  stripItem: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 12 },
+  stripDivider: { paddingLeft: 12, borderLeftWidth: 1, borderLeftColor: colors.border },
+  stripText: { fontSize: 13, color: colors.textMuted, flexShrink: 1 },
+  stripStrong: { color: colors.text, fontWeight: '700' },
   notice: { marginHorizontal: spacing.lg, marginTop: spacing.lg },
-  promise: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.lg },
-  promiseItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: radius.md, padding: 10, ...hairline },
-  promiseIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  promiseTitle: { fontSize: 14, fontWeight: '800', color: colors.text },
-  promiseSub: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
-  section: { marginTop: spacing.xl + 4 },
-  hList: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: 2 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.sm, rowGap: spacing.lg },
-  cat: { width: '25%', alignItems: 'center', paddingHorizontal: 4 },
-  catIcon: { width: 74, height: 74, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  catEmoji: { fontSize: 36 },
-  catName: { fontSize: 13, fontWeight: '700', color: colors.text, textAlign: 'center', marginTop: 7 },
-  catLocal: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginTop: 1 },
-  banner: { width: BANNER_W, height: 156, borderRadius: radius.lg, padding: spacing.lg + 2, overflow: 'hidden', justifyContent: 'center' },
+
+  section: { marginTop: spacing.xxl + 2 },
+  hList: { paddingHorizontal: spacing.lg, gap: BANNER_GAP, paddingBottom: 4 },
+
+  bannerSection: { marginTop: spacing.lg },
+  banner: { width: BANNER_W, height: 172, borderRadius: radius.lg, overflow: 'hidden', justifyContent: 'center' },
+  bannerPhotoWrap: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '58%' },
   bannerGlow: { position: 'absolute', right: -40, top: -40, width: 200, height: 200, borderRadius: 100, backgroundColor: 'rgba(255,255,255,0.14)' },
-  bannerArt: { position: 'absolute', right: -18, bottom: -18, width: 140, height: 140 },
-  bannerTitle: { fontSize: 21, fontWeight: '900', maxWidth: '64%', lineHeight: 26 },
-  bannerSub: { fontSize: 13.5, marginTop: 6, maxWidth: '60%', opacity: 0.95, lineHeight: 18 },
+  bannerArt: { position: 'absolute', right: -16, bottom: -16, width: 140, height: 140 },
+  bannerText: { paddingHorizontal: spacing.lg + 2, maxWidth: '62%' },
+  bannerTitle: { fontSize: 21, fontWeight: '700', lineHeight: 26, letterSpacing: -0.3 },
+  bannerSub: { fontSize: 13, marginTop: 6, opacity: 0.95, lineHeight: 18 },
   bannerCta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
-  bannerCtaText: { color: colors.text, fontWeight: '800', fontSize: 13 },
+  bannerCtaText: { color: colors.text, fontWeight: '700', fontSize: 13 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: 10 },
   dotItem: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.borderStrong },
-  dotActive: { width: 18, backgroundColor: colors.text },
-  coupon: { width: 270, flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.md, overflow: 'hidden', ...hairline },
-  couponStub: { width: 52, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  couponBody: { flex: 1, padding: spacing.md },
-  couponTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
+  dotActive: { width: 18, backgroundColor: colors.primary },
+
+  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.sm, rowGap: spacing.lg },
+  cat: { width: '25%', alignItems: 'center', paddingHorizontal: 3 },
+  catRing: { width: 78, height: 78, borderRadius: 39, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 3, borderColor: '#fff', ...softShadow },
+  catPhoto: { width: '100%', height: '100%' },
+  catEmoji: { fontSize: 36 },
+  catName: { fontSize: 13, fontWeight: '600', color: colors.text, textAlign: 'center', marginTop: 8, lineHeight: 17 },
+  catLocal: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginTop: 1 },
+
+  coupon: { width: 286, flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.md, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
+  couponStub: { width: 54, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  couponBody: { flex: 1, paddingHorizontal: spacing.md, paddingVertical: 12 },
+  couponTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   couponSub: { fontSize: 13, color: colors.textMuted, marginTop: 3 },
-  couponCode: { fontWeight: '800', color: colors.text, letterSpacing: 0.5 },
-  trust: { margin: spacing.lg, marginTop: spacing.xxl, padding: spacing.lg, backgroundColor: colors.surface, borderRadius: radius.lg, ...hairline },
-  trustHeading: { fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: spacing.lg },
-  trustGrid: { gap: spacing.lg },
-  trustItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  trustIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' },
-  trustTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
-  trustSub: { fontSize: 13, color: colors.textMuted, marginTop: 1 },
+  couponCode: { fontWeight: '700', color: colors.primaryDark, letterSpacing: 0.5 },
+  couponMin: { fontSize: 12, color: colors.textFaint, marginTop: 2 },
+
+  promiseGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.lg, gap: spacing.md },
+  promiseItem: { width: (SCREEN_W - spacing.lg * 2 - spacing.md) / 2, backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: spacing.md + 2 },
+  promiseIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  promiseTitle: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 10 },
+  promiseSub: { fontSize: 12.5, color: colors.textMuted, marginTop: 2, lineHeight: 17 },
+
+  footer: { paddingHorizontal: spacing.lg + 4, paddingTop: 44, paddingBottom: spacing.lg },
+  footerBig: { fontSize: 34, fontWeight: '700', color: '#D9DBE0', lineHeight: 39, letterSpacing: -0.6 },
+  footerBrand: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: spacing.lg },
+  footerLogo: { width: 24, height: 24, opacity: 0.85 },
+  footerText: { fontSize: 13, color: colors.textFaint, fontWeight: '600' },
 });

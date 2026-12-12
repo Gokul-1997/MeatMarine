@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
   cardApplied: { borderColor: colors.success, borderWidth: 1.5 },
   stub: { width: 84, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   stubValue: { color: '#fff', fontWeight: '900', fontSize: 22 },
-  stubOff: { color: '#FFE0DE', fontWeight: '800', fontSize: 13, letterSpacing: 1.5, marginTop: 2 },
+  stubOff: { color: '#FFE0DE', fontWeight: '700', fontSize: 13, letterSpacing: 1.5, marginTop: 2 },
   body: { flex: 1, padding: spacing.lg, gap: 4 },
   codeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   code: {
@@ -94,8 +94,8 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: 'hidden',
   },
-  title: { fontSize: 16, fontWeight: '800', color: colors.text },
+  title: { fontSize: 16, fontWeight: '700', color: colors.text },
   desc: { fontSize: 14, color: colors.textMuted, lineHeight: 19 },
   applied: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
-  appliedText: { color: colors.success, fontWeight: '800', fontSize: 14 },
+  appliedText: { color: colors.success, fontWeight: '700', fontSize: 14 },
 });

@@ -23,7 +23,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
         tabBarStyle: { borderTopColor: colors.border },
       }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline', 'home') }} />
@@ -34,7 +34,7 @@ export default function TabsLayout() {
           title: 'Cart',
           tabBarIcon: icon('basket-outline', 'basket'),
           tabBarBadge: cartCount > 0 ? cartCount : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.primary, fontSize: 10, fontWeight: '800' },
+          tabBarBadgeStyle: { backgroundColor: colors.primary, fontSize: 10, fontWeight: '700' },
         }}
       />
       <Tabs.Screen name="orders" options={{ title: 'Orders', tabBarIcon: icon('receipt-outline', 'receipt') }} />

@@ -294,7 +294,7 @@ export default function CartScreen() {
                 <Pressable style={styles.bestOffer} onPress={() => cart.applyCoupon(q.bestCoupon!.code)}>
                   <Ionicons name="pricetag" size={18} color={colors.primary} />
                   <Text style={{ flex: 1, fontSize: 14, color: colors.text }}>
-                    Save <Text style={{ fontWeight: '800' }}>{rupee(q.bestCoupon.discount)}</Text> with {q.bestCoupon.code}
+                    Save <Text style={{ fontWeight: '700' }}>{rupee(q.bestCoupon.discount)}</Text> with {q.bestCoupon.code}
                   </Text>
                   <Text style={styles.link}>Apply</Text>
                 </Pressable>
@@ -468,26 +468,26 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
   section: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md, ...hairline },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sectionTitle: { fontSize: 16.5, fontWeight: '800', color: colors.text },
-  link: { color: colors.primary, fontWeight: '800', fontSize: 14.5 },
+  sectionTitle: { fontSize: 16.5, fontWeight: '700', color: colors.text },
+  link: { color: colors.primary, fontWeight: '700', fontSize: 14.5 },
   item: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   itemDivider: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md },
   thumb: { width: 64, height: 64, borderRadius: radius.sm },
   itemName: { fontSize: 15.5, fontWeight: '700', color: colors.text, lineHeight: 20 },
   itemMeta: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   itemNet: { fontSize: 12.5, color: colors.ocean, marginTop: 3, fontWeight: '600' },
-  itemPrice: { fontSize: 15.5, fontWeight: '800', color: colors.text },
+  itemPrice: { fontSize: 15.5, fontWeight: '700', color: colors.text },
   itemMrp: { fontSize: 12.5, color: colors.textFaint, textDecorationLine: 'line-through' },
   issue: { color: colors.danger, fontSize: 13, fontWeight: '700', marginTop: 3 },
   issueBox: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md },
   issueSub: { color: colors.text, fontSize: 13, marginTop: 4, lineHeight: 18 },
   addMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
-  addMoreText: { color: colors.primary, fontWeight: '800', fontSize: 14.5 },
+  addMoreText: { color: colors.primary, fontWeight: '700', fontSize: 14.5 },
   rowLink: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowTitle: { fontSize: 15.5, fontWeight: '700', color: colors.text },
   rowSub: { fontSize: 13, color: colors.textMuted, marginTop: 2, lineHeight: 18 },
   couponApplied: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.successSoft, padding: spacing.md, borderRadius: radius.md },
-  couponCode: { fontWeight: '800', fontSize: 15, color: colors.text },
+  couponCode: { fontWeight: '700', fontSize: 15, color: colors.text },
   couponMsg: { color: colors.success, fontSize: 13, marginTop: 1 },
   bestOffer: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.primary, backgroundColor: colors.primaryTint },
   offerLinks: { flexDirection: 'row', justifyContent: 'space-between' },
@@ -539,5 +539,5 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   viewBill: { color: colors.primary, fontWeight: '700', fontSize: 13.5 },
-  payValue: { fontSize: 21, fontWeight: '800', color: colors.text },
+  payValue: { fontSize: 21, fontWeight: '700', color: colors.text },
 });
