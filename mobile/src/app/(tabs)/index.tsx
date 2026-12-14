@@ -67,7 +67,7 @@ export default function HomeScreen() {
       </SafeAreaView>
 
       {home.error && !home.data ? (
-        <ErrorView message={errorMessage(home.error)} onRetry={() => home.refetch()} />
+        <ErrorView message={errorMessage(home.error)} error={home.error} onRetry={() => home.refetch()} />
       ) : (
         <ScrollView
           contentContainerStyle={{ paddingBottom: CART_BAR_SPACE + spacing.lg }}

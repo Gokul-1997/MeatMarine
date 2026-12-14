@@ -65,7 +65,7 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   avatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.yellow, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginVertical: spacing.md },
-  avatarText: { fontSize: 32, fontWeight: '900', color: colors.primary },
+  avatarText: { fontSize: 32, fontWeight: '700', color: colors.primary },
   label: { fontSize: 13, fontWeight: '700', color: colors.textMuted },
   input: { height: 50, borderWidth: 1.5, borderColor: colors.borderStrong, borderRadius: radius.md, paddingHorizontal: 14, fontSize: 16, backgroundColor: colors.surface, color: colors.text },
   inputLocked: { color: colors.textMuted, backgroundColor: colors.surfaceMuted, borderColor: colors.border },

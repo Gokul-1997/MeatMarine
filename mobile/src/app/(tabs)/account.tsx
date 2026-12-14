@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button, Ionicons, type IconName } from '@/components/ui';
 import { colors, font, hairline, radius, spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
@@ -37,9 +38,9 @@ export default function AccountScreen() {
   }
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={font.h1}>Account</Text>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.surface }}>
+      <ScreenHeader title="Account" subtitle={loggedIn && user ? 'Orders, addresses, wallet and help' : 'Login to see your orders and wallet'} />
+      <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
 
         {loggedIn && user ? (
           <Pressable style={styles.profile} onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel="Edit profile">
@@ -139,10 +140,10 @@ function MenuItem({ icon, label, sub, onPress, last }: { icon: IconName; label: 
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.lg, paddingTop: spacing.md, gap: spacing.lg, paddingBottom: 40 },
+  content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: 40 },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, ...hairline },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.yellow, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 24, fontWeight: '900', color: colors.primary },
+  avatarText: { fontSize: 24, fontWeight: '700', color: colors.primary },
   name: { color: colors.text, fontSize: 18, fontWeight: '700' },
   phone: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   editPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primaryTint, borderRadius: radius.pill, paddingHorizontal: 12, height: 32 },

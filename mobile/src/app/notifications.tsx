@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { EmptyState, Ionicons, LoadingView, type IconName } from '@/components/ui';
+import { EmptyState, ErrorView, Ionicons, LoadingView, type IconName } from '@/components/ui';
 import { colors, font, hairline, radius, spacing } from '@/constants/theme';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { openDeeplink } from '@/lib/deeplink';
 import { timeAgo } from '@/lib/format';
 import { queryClient, useNotifications } from '@/lib/queries';
@@ -19,7 +19,7 @@ function lookFor(type: string | undefined, title: string): { icon: IconName; fg:
 }
 
 export default function NotificationsScreen() {
-  const { data, isLoading, refetch, isRefetching } = useNotifications();
+  const { data, isLoading, error, refetch, isRefetching } = useNotifications();
 
   // mark everything read when the screen is opened
   useEffect(() => {
@@ -31,13 +31,14 @@ export default function NotificationsScreen() {
   }, [data?.unread]);
 
   if (isLoading) return <LoadingView />;
+  if (!data) return <ErrorView message={errorMessage(error)} error={error} onRetry={() => void refetch()} />;
   return (
     <FlatList
-      data={data?.notifications ?? []}
+      data={data.notifications}
       keyExtractor={(n) => n.id}
       contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, flexGrow: 1, paddingBottom: 48 }}
       refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.primary} />}
-      ListEmptyComponent={<EmptyState emoji="🔔" title="All caught up!" message="Order updates and offers will show up here." />}
+      ListEmptyComponent={<EmptyState icon="notifications-outline" tone="neutral" title="All caught up!" message="Order updates and offers will show up here." />}
       renderItem={({ item }) => {
         const d = item.data ?? {};
         const look = lookFor(d.type, item.title);

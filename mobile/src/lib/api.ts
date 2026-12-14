@@ -20,6 +20,31 @@ interface RequestOptions {
   auth?: boolean;
 }
 
+/** A request that takes longer than this is given up, so screens never spin forever on a bad connection. */
+export const REQUEST_TIMEOUT_MS = 20_000;
+
+/** Messages for errors that come without a readable message from the server (proxy pages, outages). */
+function fallbackMessage(status: number) {
+  if (status === 429) return 'Too many requests. Please wait a moment and try again.';
+  if (status >= 500) return 'Our server is having a problem right now. Please try again in a minute.';
+  if (status === 404) return 'We could not find what you were looking for.';
+  return 'Something went wrong. Please try again.';
+}
+
+/** fetch with a time limit */
+async function fetchWithTimeout(url: string, init: RequestInit) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (e) {
+    if (controller.signal.aborted) throw new ApiError(0, 'TIMEOUT', 'This is taking too long. Please check your internet connection and try again.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let refreshPromise: Promise<boolean> | null = null;
 
 /** Exchanges the refresh token for a new pair. Concurrent 401s share one refresh call. */
@@ -29,7 +54,7 @@ async function refreshSession(): Promise<boolean> {
     const { refreshToken, setSession, clear } = useAuth.getState();
     if (!refreshToken) return false;
     try {
-      const res = await fetch(`${API_URL}/auth/refresh`, {
+      const res = await fetchWithTimeout(`${API_URL}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
@@ -55,7 +80,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
 
   const send = () => {
     const token = auth ? useAuth.getState().accessToken : null;
-    return fetch(`${API_URL}${path}`, {
+    return fetchWithTimeout(`${API_URL}${path}`, {
       method,
       headers: {
         Accept: 'application/json',
@@ -72,17 +97,18 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     if (res.status === 401 && auth && useAuth.getState().refreshToken) {
       if (await refreshSession()) res = await send();
     }
-  } catch {
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
     throw new ApiError(0, 'NETWORK', 'Unable to reach Meat Marine. Please check your internet connection.');
   }
 
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const err = (json as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;
-    throw new ApiError(res.status, err?.code ?? 'ERROR', err?.message ?? 'Something went wrong', err?.details);
+    throw new ApiError(res.status, err?.code ?? 'ERROR', err?.message || fallbackMessage(res.status), err?.details);
   }
   return json as T;
 }
 
 export const errorMessage = (e: unknown) =>
-  e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Something went wrong';
+  e instanceof ApiError ? e.message : e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.';

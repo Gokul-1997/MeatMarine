@@ -17,6 +17,12 @@ export function weight(grams: number) {
   return `${Math.round(grams)} g`;
 }
 
+/** "2 pcs (600-800 g)" → ["2 pcs", "600-800 g"] so a pack size reads on two tidy lines. */
+export function splitLabel(label: string): [string, string | null] {
+  const m = label.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  return m ? [m[1], m[2]] : [label, null];
+}
+
 export function netWeightFor(grossWeightG: number, netWeightG: number, yieldPercent?: number | null) {
   return yieldPercent ? Math.round((grossWeightG * yieldPercent) / 100) : netWeightG;
 }

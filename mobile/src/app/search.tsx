@@ -5,8 +5,9 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CART_BAR_SPACE, CartBar } from '@/components/CartBar';
 import { ProductRowCard } from '@/components/ProductCard';
-import { Chip, EmptyState, Ionicons, tap } from '@/components/ui';
+import { Chip, EmptyState, ErrorView, Ionicons, tap } from '@/components/ui';
 import { colors, radius, spacing } from '@/constants/theme';
+import { errorMessage } from '@/lib/api';
 import { productPhoto } from '@/lib/photos';
 import { useSearch } from '@/lib/queries';
 import { useUi } from '@/store/ui';
@@ -37,7 +38,7 @@ export default function SearchScreen() {
     return () => clearTimeout(t);
   }, [text]);
 
-  const { data, isFetching } = useSearch(query);
+  const { data, isFetching, error, refetch } = useSearch(query);
   const searching = query.length >= 2;
 
   useEffect(() => {
@@ -72,7 +73,12 @@ export default function SearchScreen() {
         </View>
       </View>
 
-      {searching ? (
+      {searching && error && !isFetching ? (
+        // a failed search is not "no matches"
+        <View style={{ flex: 1, backgroundColor: colors.background }}>
+          <ErrorView message={errorMessage(error)} error={error} onRetry={() => void refetch()} />
+        </View>
+      ) : searching ? (
         <FlatList
           data={data?.products ?? []}
           keyExtractor={(p) => p.id}
@@ -90,7 +96,7 @@ export default function SearchScreen() {
           }
           ListEmptyComponent={
             !isFetching ? (
-              <EmptyState emoji="🔍" title="No matches" message={`We couldn't find "${query}". Try a local name like "Vanjaram" or "Eral".`} />
+              <EmptyState icon="search-outline" tone="neutral" title="No matches" message={`We couldn't find "${query}". Try a local name like "Vanjaram" or "Eral".`} />
             ) : undefined
           }
         />

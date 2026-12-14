@@ -1,4 +1,6 @@
 import { keepPreviousData, QueryClient, useQuery } from '@tanstack/react-query';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 import { api } from './api';
 import type {
   Address,
@@ -25,6 +27,28 @@ export const queryClient = new QueryClient({
     queries: { staleTime: 60_000, retry: 1 },
   },
 });
+
+/**
+ * Tabs stay mounted, so their data can go old (or have failed while offline) behind the scenes.
+ * This refreshes a query each time its screen comes back into view, if it is stale or failed.
+ */
+export function useRefetchOnFocus(query: { refetch: () => unknown; isStale: boolean; isError: boolean }) {
+  const latest = useRef(query);
+  useEffect(() => {
+    latest.current = query;
+  });
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) {
+        first.current = false; // the first visit loads it anyway
+        return;
+      }
+      const q = latest.current;
+      if (q.isError || q.isStale) void q.refetch();
+    }, []),
+  );
+}
 
 const qs = (params: Record<string, string | undefined>) => {
   const entries = Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][];

@@ -101,7 +101,7 @@ export default function CategoryScreen() {
           </View>
         </View>
       ) : error ? (
-        <ErrorView message={errorMessage(error)} onRetry={refetch} />
+        <ErrorView message={errorMessage(error)} error={error} onRetry={refetch} />
       ) : (
         <FlatList
           data={visible}
@@ -139,7 +139,7 @@ export default function CategoryScreen() {
               <ProductListCard product={item} />
             </View>
           )}
-          ListEmptyComponent={<EmptyState title="Nothing here right now" message="Fresh stock arrives every morning. Please check back soon!" />}
+          ListEmptyComponent={<EmptyState icon="fish-outline" tone="neutral" title="Nothing here right now" message="Fresh stock arrives every morning. Please check back soon!" />}
         />
       )}
       <CartBar inset />

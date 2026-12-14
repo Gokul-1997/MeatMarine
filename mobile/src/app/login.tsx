@@ -104,7 +104,12 @@ export default function LoginScreen() {
       else close();
     } catch (e) {
       setCode('');
-      Alert.alert('Verification failed', errorMessage(e));
+      const left =
+        e instanceof ApiError && e.code === 'OTP_INVALID' && e.details && typeof e.details === 'object' && 'attemptsLeft' in e.details
+          ? Number(e.details.attemptsLeft)
+          : null;
+      const tries = left !== null && Number.isFinite(left) && left > 0 ? ` ${left} ${left === 1 ? 'try' : 'tries'} left.` : '';
+      Alert.alert('Verification failed', `${errorMessage(e)}${tries ? '.' : ''}${tries}`);
     } finally {
       requestInFlight.current = false;
       setLoading(false);
@@ -254,6 +259,7 @@ export default function LoginScreen() {
                 {/* hidden input drives the boxes; supports SMS autofill */}
                 <TextInput
                   ref={otpRef}
+                  testID="otp-input"
                   value={code}
                   editable={!loading}
                   onChangeText={(t) => {

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CART_BAR_SPACE, CartBar } from '@/components/CartBar';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { ErrorView, Ionicons, Skeleton } from '@/components/ui';
 import { colors, radius, softShadow, spacing } from '@/constants/theme';
 import { errorMessage } from '@/lib/api';
@@ -15,15 +16,15 @@ export default function CategoriesScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.surface }}>
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Categories</Text>
-          <Text style={styles.subtitle}>Fresh every morning · cleaned your way</Text>
-        </View>
-        <Pressable onPress={() => router.push('/search')} hitSlop={10} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Search">
-          <Ionicons name="search" size={21} color={colors.text} />
-        </Pressable>
-      </View>
+      <ScreenHeader
+        title="Categories"
+        subtitle="Fresh every morning · cleaned your way"
+        right={
+          <Pressable onPress={() => router.push('/search')} hitSlop={10} style={styles.searchBtn} accessibilityRole="button" accessibilityLabel="Search">
+            <Ionicons name="search" size={21} color={colors.text} />
+          </Pressable>
+        }
+      />
       {isLoading ? (
         <View style={styles.skeleton}>
           {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -34,14 +35,14 @@ export default function CategoriesScreen() {
           ))}
         </View>
       ) : error ? (
-        <ErrorView message={errorMessage(error)} onRetry={refetch} />
+        <ErrorView message={errorMessage(error)} error={error} onRetry={refetch} />
       ) : (
         <FlatList
           data={data?.categories ?? []}
           keyExtractor={(c) => c.id}
           numColumns={2}
           columnWrapperStyle={{ gap: spacing.md }}
-          contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg, paddingBottom: CART_BAR_SPACE + spacing.xl }}
+          contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: CART_BAR_SPACE + spacing.xl }}
           renderItem={({ item }) => <CategoryTile category={item} />}
         />
       )}
@@ -85,9 +86,6 @@ function CategoryTile({ category }: { category: Category }) {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md },
-  title: { fontSize: 26, fontWeight: '700', color: colors.text, letterSpacing: -0.5 },
-  subtitle: { fontSize: 13.5, color: colors.textMuted, marginTop: 2 },
   searchBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
   skeleton: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg, padding: spacing.lg, paddingTop: spacing.sm, justifyContent: 'space-between' },
   tile: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.lg, ...softShadow },

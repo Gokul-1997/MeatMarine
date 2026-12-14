@@ -75,7 +75,7 @@ export default function LocationScreen() {
     try {
       await choose(unserviceable, unserviceable.browseStore, false);
     } catch (e) {
-      Alert.alert('Something went wrong', errorMessage(e));
+      Alert.alert('Could not open the shop', errorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -118,7 +118,7 @@ export default function LocationScreen() {
     try {
       await check({ pincode: pin, title: `Pincode ${pin}`, subtitle: 'Set your exact address at checkout' });
     } catch (e) {
-      Alert.alert('Something went wrong', errorMessage(e));
+      Alert.alert('Could not check this pincode', errorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -147,7 +147,7 @@ export default function LocationScreen() {
       });
       setRequested(true);
     } catch (e) {
-      Alert.alert('Error', errorMessage(e));
+      Alert.alert('Could not save your request', errorMessage(e));
     }
   }
 
@@ -163,8 +163,24 @@ export default function LocationScreen() {
             )}
           </View>
           <Image source={require('@/assets/images/logo.png')} style={styles.logo} contentFit="contain" />
-          <Text style={styles.tagline}>Fresh fish & meat, cleaned the way you like it 🐟</Text>
+          <Text style={styles.tagline}>Fresh fish & meat, cleaned the way you like it</Text>
+          <View style={styles.perks}>
+            {(
+              [
+                ['water-outline', 'Fresh every day'],
+                ['cut-outline', 'Cut your way'],
+                ['shield-checkmark-outline', 'Fair weight'],
+              ] as const
+            ).map(([icon, label]) => (
+              <View key={label} style={styles.perk}>
+                <Ionicons name={icon} size={14} color="#fff" />
+                <Text style={styles.perkText}>{label}</Text>
+              </View>
+            ))}
+          </View>
         </SafeAreaView>
+        <View pointerEvents="none" style={[styles.glow, { width: 240, height: 240, top: -110, right: -70 }]} />
+        <View pointerEvents="none" style={[styles.glow, { width: 160, height: 160, bottom: -70, left: -50 }]} />
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -176,7 +192,9 @@ export default function LocationScreen() {
 
           {unserviceable ? (
             <Card style={{ marginBottom: spacing.lg, gap: 10 }}>
-              <Text style={{ fontSize: 40, textAlign: 'center' }}>🛶</Text>
+              <View style={styles.farIcon}>
+                <Ionicons name="map-outline" size={30} color={colors.warning} />
+              </View>
               <Text style={[font.h3, { textAlign: 'center' }]}>Not delivering here yet</Text>
               <Text style={[font.small, { textAlign: 'center', fontSize: 13 }]}>{unserviceable.message}</Text>
               {unserviceable.browseStore ? (
@@ -236,7 +254,7 @@ export default function LocationScreen() {
                       useCart.getState().set({ addressId: a.id });
                       await check({ lat: a.lat, lng: a.lng, pincode: a.pincode, title: a.line2 || a.line1, subtitle: `${a.city} ${a.pincode}` });
                     } catch (e) {
-                      Alert.alert('Error', errorMessage(e));
+                      Alert.alert('Could not check this location', errorMessage(e));
                     } finally {
                       setBusy(null);
                     }
@@ -260,7 +278,12 @@ export default function LocationScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { backgroundColor: colors.primary, paddingBottom: spacing.xl, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
+  hero: { backgroundColor: colors.primary, paddingBottom: spacing.xl, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, overflow: 'hidden' },
+  glow: { position: 'absolute', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.07)' },
+  perks: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginTop: spacing.md, paddingHorizontal: spacing.lg },
+  perk: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5 },
+  perkText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  farIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.warningSoft, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   topRow: { height: 44, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: spacing.lg },
   close: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
   logo: { width: '76%', aspectRatio: 976 / 364, alignSelf: 'center', marginTop: spacing.xs },

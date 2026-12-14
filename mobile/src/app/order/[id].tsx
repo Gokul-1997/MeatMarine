@@ -23,7 +23,11 @@ const STATUS_LOOK: Record<string, { fg: string; bg: string; icon: IconName }> = 
 
 function paymentText(o: Order) {
   const s = o.paymentStatus;
-  if (s === 'REFUNDED') return 'Refunded to your wallet';
+  if (o.status === 'CANCELLED') {
+    if (s === 'REFUNDED') return 'Order cancelled · payment refunded';
+    return o.walletUsed > 0 ? 'Order cancelled · wallet amount returned' : 'Order cancelled · nothing to pay';
+  }
+  if (s === 'REFUNDED') return 'Payment refunded';
   if (o.paymentMethod === 'COD') return s === 'PAID' ? 'Paid on delivery' : 'Pay on delivery · cash or UPI';
   if (o.paymentMethod === 'WALLET') return 'Paid from wallet';
   return s === 'PAID' ? 'Paid online' : s === 'FAILED' ? 'Online payment failed' : 'Online payment pending';
@@ -36,7 +40,7 @@ export default function OrderScreen() {
   const { data: order, isLoading, error, refetch, isRefetching } = useOrder(id);
 
   if (isLoading) return <LoadingView />;
-  if (error || !order) return <ErrorView message={errorMessage(error)} onRetry={refetch} />;
+  if (error || !order) return <ErrorView message={errorMessage(error)} error={error} onRetry={refetch} />;
 
   const refresh = () => {
     void refetch();
@@ -136,7 +140,7 @@ export default function OrderScreen() {
           );
         })}
         <Divider />
-        <Row label="Item total" value={rupee(order.itemsMrpTotal)} muted />
+        <Row label="Item total (MRP)" value={rupee(order.itemsMrpTotal)} muted />
         {order.itemsMrpTotal > order.itemsTotal && (
           <Row label="Product discount" value={`− ${rupee(order.itemsMrpTotal - order.itemsTotal)}`} valueStyle={{ color: colors.success }} />
         )}
@@ -147,15 +151,39 @@ export default function OrderScreen() {
         {order.walletUsed > 0 && <Row label="Paid from wallet" value={`− ${rupee(order.walletUsed)}`} valueStyle={{ color: colors.success }} />}
         <Divider style={{ marginVertical: 6 }} />
         <Row
-          label={order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' ? 'To pay on delivery' : 'Total paid'}
+          label={
+            order.status === 'CANCELLED'
+              ? 'Order total'
+              : order.paymentStatus === 'PAID'
+                ? 'Total paid'
+                : order.paymentMethod === 'COD'
+                  ? 'To pay on delivery'
+                  : 'To pay'
+          }
           value={rupee(order.payable)}
           bold
         />
         <View style={styles.payLine}>
           <Ionicons
-            name={order.paymentStatus === 'PAID' ? 'checkmark-circle' : order.paymentStatus === 'FAILED' ? 'alert-circle' : 'card-outline'}
+            name={
+              order.status === 'CANCELLED'
+                ? 'close-circle-outline'
+                : order.paymentStatus === 'PAID'
+                  ? 'checkmark-circle'
+                  : order.paymentStatus === 'FAILED'
+                    ? 'alert-circle'
+                    : 'card-outline'
+            }
             size={15}
-            color={order.paymentStatus === 'PAID' ? colors.success : order.paymentStatus === 'FAILED' ? colors.danger : colors.textMuted}
+            color={
+              order.status === 'CANCELLED'
+                ? colors.textMuted
+                : order.paymentStatus === 'PAID'
+                  ? colors.success
+                  : order.paymentStatus === 'FAILED'
+                    ? colors.danger
+                    : colors.textMuted
+            }
           />
           <Text style={font.small}>{paymentText(order)}</Text>
         </View>

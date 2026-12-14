@@ -1,14 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing } from '@/constants/theme';
-import { netWeightFor, rupee, weight } from '@/lib/format';
+import { netWeightFor, rupee, splitLabel, weight } from '@/lib/format';
 import type { Product } from '@/lib/types';
 import { Ionicons, tap } from './ui';
-
-/** "2 pcs (600-800 g)" → ["2 pcs", "600-800 g"] so the size reads on two tidy lines. */
-export function splitLabel(label: string): [string, string | null] {
-  const m = label.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-  return m ? [m[1], m[2]] : [label, null];
-}
 
 const cutHeading = (p: Product) =>
   p.kind === 'FISH' || p.kind === 'SEAFOOD' ? 'How should we clean & cut it?' : 'Choose your cut';
@@ -36,7 +30,8 @@ export function ProductOptions({
       {product.variants.length > 1 && (
         <View>
           <Text style={styles.heading}>
-            <Text style={styles.step}>1 </Text> Select weight
+            <Text style={styles.step}>1</Text>
+            {'  '}Select weight
           </Text>
           <View style={styles.variantRow}>
             {product.variants.map((v) => {
@@ -81,7 +76,8 @@ export function ProductOptions({
       {product.cutOptions.length > 0 && (
         <View>
           <Text style={styles.heading}>
-            {product.variants.length > 1 ? <Text style={styles.step}>2 </Text> : null} {cutHeading(product)}
+            {product.variants.length > 1 ? <Text style={styles.step}>2{'  '}</Text> : null}
+            {cutHeading(product)}
           </Text>
           <View style={{ gap: 10 }}>
             {product.cutOptions.map((c) => {
@@ -125,7 +121,8 @@ export function ProductOptions({
             {net !== variant.grossWeightG ? ' after cleaning' : ''}
           </Text>
           <Text style={styles.netSub}>
-            Price is for {weight(variant.grossWeightG)} before cleaning
+            Price is for {weight(variant.grossWeightG)}
+            {net !== variant.grossWeightG ? ' before cleaning' : ''}
             {variant.pieces ? ` · ${variant.pieces}` : ''}
             {variant.serves ? ` · serves ${variant.serves}` : ''}
           </Text>

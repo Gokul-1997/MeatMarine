@@ -17,7 +17,7 @@ import { usePendingPayment } from '@/store/ui';
 export default function PaymentScreen() {
   const pending = usePendingPayment((s) => s.pending);
   if (!pending) {
-    return <EmptyState emoji="💳" title="No payment in progress" action="Go to my orders" onAction={() => router.replace('/(tabs)/orders')} />;
+    return <EmptyState icon="card-outline" tone="neutral" title="No payment in progress" action="Go to my orders" onAction={() => router.replace('/(tabs)/orders')} />;
   }
   return <PaymentFlow key={pending.payment.gatewayOrderId} orderId={pending.orderId} orderNumber={pending.orderNumber} payment={pending.payment} />;
 }
@@ -146,10 +146,12 @@ function MockCheckout({ orderNumber, payment, onSuccess, onFail }: { orderNumber
   return (
     <View style={{ flex: 1, padding: spacing.xl, justifyContent: 'center', gap: spacing.lg }}>
       <Card style={{ alignItems: 'center', gap: 8 }}>
-        <Text style={{ fontSize: 44 }}>🧪</Text>
+        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.yellowSoft, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="flask-outline" size={30} color="#7A5A00" />
+        </View>
         <Text style={font.h2}>Test payment mode</Text>
         <Text style={[font.small, { textAlign: 'center' }]}>
-          Razorpay keys are not configured on the server, so payments are simulated. Add RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET to go live.
+          No money is taken. Payments are simulated until online payments are switched on for the shop.
         </Text>
         <Text style={[font.h1, { marginTop: spacing.md }]}>{rupee(payment.amount)}</Text>
         <Text style={font.small}>Order #{orderNumber}</Text>

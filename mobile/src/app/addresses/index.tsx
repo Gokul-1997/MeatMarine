@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Badge, Button, EmptyState, Ionicons, LoadingView } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorView, Ionicons, LoadingView } from '@/components/ui';
 import { colors, hairline, radius, spacing } from '@/constants/theme';
 import { api, errorMessage } from '@/lib/api';
 import { queryClient, useAddresses } from '@/lib/queries';
@@ -13,7 +13,7 @@ const labelText = (a: Address) => (a.label === 'OTHER' ? a.name : a.label[0] + a
 export default function AddressesScreen() {
   const { select } = useLocalSearchParams<{ select?: string }>();
   const selecting = select === '1';
-  const { data, isLoading } = useAddresses();
+  const { data, isLoading, error, refetch } = useAddresses();
   const selectedId = useCart((s) => s.addressId);
   const insets = useSafeAreaInsets();
 
@@ -28,7 +28,7 @@ export default function AddressesScreen() {
             await api(`/users/addresses/${a.id}`, { method: 'DELETE' });
             await queryClient.invalidateQueries({ queryKey: ['addresses'] });
           } catch (e) {
-            Alert.alert('Error', errorMessage(e));
+            Alert.alert('Could not delete address', errorMessage(e));
           }
         },
       },
@@ -36,6 +36,8 @@ export default function AddressesScreen() {
   }
 
   if (isLoading) return <LoadingView />;
+  // "No saved addresses" would be wrong (and invite duplicates) when the list simply failed to load
+  if (!data) return <ErrorView message={errorMessage(error)} error={error} onRetry={() => void refetch()} />;
 
   return (
     <View style={{ flex: 1 }}>
@@ -44,14 +46,16 @@ export default function AddressesScreen() {
         keyExtractor={(a) => a.id}
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, flexGrow: 1 }}
         ListHeaderComponent={selecting && data?.addresses.length ? <Text style={styles.hint}>Tap an address to deliver there</Text> : undefined}
-        ListEmptyComponent={<EmptyState emoji="🏠" title="No saved addresses" message="Add an address to get fresh fish & meat delivered." />}
+        ListEmptyComponent={<EmptyState icon="home-outline" title="No saved addresses" message="Add an address to get fresh fish & meat delivered." />}
         renderItem={({ item }) => {
           const selected = selecting && item.id === selectedId;
+          const line = [item.line1, item.line2, item.landmark, item.city, item.pincode].filter(Boolean).join(', ');
           return (
             <Pressable
               disabled={!selecting}
               style={[styles.card, selected && styles.selected]}
               accessibilityRole={selecting ? 'radio' : undefined}
+              accessibilityLabel={selecting ? `Deliver to ${labelText(item)}, ${line}` : undefined}
               accessibilityState={selecting ? { checked: selected } : undefined}
               onPress={() => {
                 useCart.getState().set({ addressId: item.id });
@@ -65,7 +69,7 @@ export default function AddressesScreen() {
                   <Text style={styles.title}>{labelText(item)}</Text>
                   {item.isDefault ? <Badge label="Default" tone="green" /> : null}
                 </View>
-                <Text style={styles.address}>{[item.line1, item.line2, item.landmark, item.city, item.pincode].filter(Boolean).join(', ')}</Text>
+                <Text style={styles.address}>{line}</Text>
                 <Text style={styles.person}>
                   {item.name} · +91 {item.phone}
                 </Text>

@@ -2,11 +2,12 @@ import { router } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProductImage } from '@/components/ProductImage';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { EmptyState, ErrorView, Ionicons, Skeleton, type IconName } from '@/components/ui';
-import { colors, font, hairline, radius, spacing } from '@/constants/theme';
+import { colors, font, hairline, radius, softShadow, spacing } from '@/constants/theme';
 import { errorMessage } from '@/lib/api';
 import { formatDateTime, friendlyDayTime, rupee } from '@/lib/format';
-import { useOrders } from '@/lib/queries';
+import { useOrders, useRefetchOnFocus } from '@/lib/queries';
 import { reorder } from '@/lib/reorder';
 import type { OrderListItem } from '@/lib/types';
 import { useIsLoggedIn } from '@/store/auth';
@@ -22,16 +23,16 @@ const DEFAULT_TONE = { bg: colors.oceanSoft, fg: colors.ocean, icon: 'cube' as I
 
 export default function OrdersScreen() {
   const loggedIn = useIsLoggedIn();
-  const { data, isLoading, error, refetch, isRefetching } = useOrders();
+  const orders = useOrders();
+  const { data, isLoading, error, refetch, isRefetching } = orders;
+  useRefetchOnFocus(orders);
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={styles.header}>
-        <Text style={font.h1}>My orders</Text>
-        <Text style={font.small}>Track, reorder and rate your orders</Text>
-      </View>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.surface }}>
+      <ScreenHeader title="My orders" subtitle="Track, reorder and rate your orders" />
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
       {!loggedIn ? (
-        <EmptyState emoji="🧾" title="Login to see your orders" message="Track live orders, reorder favourites and rate your deliveries." action="Login" onAction={() => router.push('/login')} />
+        <EmptyState icon="receipt-outline" title="Login to see your orders" message="Track live orders, reorder favourites and rate your deliveries." action="Login" onAction={() => router.push('/login')} />
       ) : isLoading ? (
         <View style={styles.list}>
           {[0, 1, 2].map((i) => (
@@ -48,7 +49,7 @@ export default function OrdersScreen() {
           ))}
         </View>
       ) : error ? (
-        <ErrorView message={errorMessage(error)} onRetry={refetch} />
+        <ErrorView message={errorMessage(error)} error={error} onRetry={refetch} />
       ) : (
         <FlatList
           data={data?.orders ?? []}
@@ -57,10 +58,11 @@ export default function OrdersScreen() {
           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.primary} />}
           renderItem={({ item }) => <OrderRow order={item} />}
           ListEmptyComponent={
-            <EmptyState emoji="🐟" title="No orders yet" message="Your first fresh catch is just a few taps away." action="Start shopping" onAction={() => router.navigate('/(tabs)')} />
+            <EmptyState icon="bag-handle-outline" title="No orders yet" message="Your first fresh catch is just a few taps away." action="Start shopping" onAction={() => router.navigate('/(tabs)')} />
           }
         />
       )}
+      </View>
     </SafeAreaView>
   );
 }
@@ -73,7 +75,11 @@ function OrderRow({ order }: { order: OrderListItem }) {
   const open = () => router.push({ pathname: '/order/[id]', params: { id: order.id } });
 
   return (
-    <Pressable onPress={open} style={({ pressed }) => [styles.card, active && styles.activeCard, pressed && { opacity: 0.92 }]} accessibilityRole="button">
+    <Pressable
+      onPress={open}
+      style={({ pressed }) => [styles.card, active && styles.activeCard, pressed && { opacity: 0.92 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${order.statusLabel}. ${order.itemsPreview}. ${rupee(order.total)}`}>
       <View style={styles.top}>
         <View style={[styles.pill, { backgroundColor: tone.bg }]}>
           <Ionicons name={tone.icon} size={14} color={tone.fg} />
@@ -117,19 +123,19 @@ function OrderRow({ order }: { order: OrderListItem }) {
           </Text>
         </View>
         {active && (
-          <Pressable onPress={open} style={[styles.action, styles.actionFilled]} hitSlop={6}>
+          <Pressable onPress={open} style={[styles.action, styles.actionFilled]} hitSlop={6} accessibilityRole="button" accessibilityLabel="Track order">
             <Ionicons name="navigate" size={15} color="#fff" />
             <Text style={[styles.actionText, { color: '#fff' }]}>Track</Text>
           </Pressable>
         )}
         {order.status === 'DELIVERED' && !order.rating && (
-          <Pressable onPress={open} style={[styles.action, styles.actionLight]} hitSlop={6}>
+          <Pressable onPress={open} style={[styles.action, styles.actionLight]} hitSlop={6} accessibilityRole="button" accessibilityLabel="Rate order">
             <Ionicons name="star" size={15} color={colors.star} />
             <Text style={[styles.actionText, { color: colors.text }]}>Rate</Text>
           </Pressable>
         )}
         {canReorder && (
-          <Pressable onPress={() => reorder(order.id)} style={styles.action} hitSlop={6}>
+          <Pressable onPress={() => reorder(order.id)} style={styles.action} hitSlop={6} accessibilityRole="button" accessibilityLabel="Reorder">
             <Ionicons name="repeat" size={15} color={colors.primary} />
             <Text style={styles.actionText}>Reorder</Text>
           </Pressable>
@@ -140,10 +146,9 @@ function OrderRow({ order }: { order: OrderListItem }) {
 }
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md },
-  list: { padding: spacing.lg, paddingTop: 0, gap: spacing.md },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, ...hairline },
-  activeCard: { borderWidth: 1.5, borderColor: colors.primary },
+  list: { padding: spacing.lg, gap: spacing.md },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, ...softShadow },
+  activeCard: { borderWidth: 1.5, borderColor: '#F5B7B4' },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
   pillText: { fontSize: 13, fontWeight: '700' },

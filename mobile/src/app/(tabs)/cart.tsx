@@ -1,12 +1,13 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BillSummary, DeliveryPicker, FreeDeliveryProgress } from '@/components/Checkout';
 import { OutsideAreaNotice } from '@/components/OutsideAreaNotice';
 import { ProductImage } from '@/components/ProductImage';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button, Chip, EmptyState, Ionicons, Stepper, type IconName } from '@/components/ui';
-import { colors, font, hairline, radius, spacing } from '@/constants/theme';
+import { colors, hairline, radius, spacing } from '@/constants/theme';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { rupee, weight } from '@/lib/format';
 import { queryClient, useAddressArea, useAddresses, useDeliveryOptions, useQuote } from '@/lib/queries';
@@ -78,15 +79,17 @@ export default function CartScreen() {
 
   if (cart.items.length === 0) {
     return (
-      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-        <Text style={[font.h1, { padding: spacing.lg }]}>Cart</Text>
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.surface }}>
+        <ScreenHeader title="Cart" subtitle="Fresh fish & meat, cleaned your way" />
+        <View style={{ flex: 1, backgroundColor: colors.background }}>
         <EmptyState
-          emoji="🧺"
+          icon="basket-outline"
           title="Your cart is empty"
           message="Fresh fish & meat, cleaned and cut exactly how you like it. Let's fill it up!"
           action="Browse fresh catch"
           onAction={() => router.navigate('/(tabs)')}
         />
+        </View>
       </SafeAreaView>
     );
   }
@@ -164,24 +167,35 @@ export default function CartScreen() {
         : 'Place order';
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={styles.titleRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={font.h1}>Cart</Text>
-          <Text style={font.small}>
-            {itemCount} item{itemCount > 1 ? 's' : ''}
-            {canDeliver ? ` · delivering to ${location?.title ?? 'you'}` : ''}
-          </Text>
-        </View>
-        {quote.isFetching && <ActivityIndicator color={colors.primary} />}
-      </View>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.surface }}>
+      <ScreenHeader
+        title="Cart"
+        subtitle={`${itemCount} item${itemCount > 1 ? 's' : ''}${canDeliver ? ` · delivering to ${location?.title ?? 'you'}` : ''}`}
+        busy={quote.isFetching}
+      />
 
-      <ScrollView ref={scrollRef} contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.md, paddingBottom: 150 }}>
+      <ScrollView
+        ref={scrollRef}
+        style={{ backgroundColor: colors.background }}
+        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 150 }}>
         {!canDeliver && !(loggedIn && address) && (
           <OutsideAreaNotice
             title={`We don't deliver to ${location?.title ?? 'your location'} yet`}
             message="You can still order for an address inside our delivery area. Add it below."
           />
+        )}
+
+        {quote.isError && !quote.isFetching && (
+          <View style={styles.quoteError} accessibilityRole="alert">
+            <Ionicons name="cloud-offline-outline" size={20} color={colors.warning} />
+            <Text style={styles.quoteErrorText}>
+              {q ? 'Could not refresh prices. ' : 'Could not load prices. '}
+              {errorMessage(quote.error)}
+            </Text>
+            <Pressable onPress={() => void quote.refetch()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retry loading prices">
+              <Text style={styles.link}>Retry</Text>
+            </Pressable>
+          </View>
         )}
 
         {/* Items */}
@@ -465,7 +479,6 @@ function Section({ icon, title, children }: { icon?: IconName; title?: string; c
 }
 
 const styles = StyleSheet.create({
-  titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
   section: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md, ...hairline },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sectionTitle: { fontSize: 16.5, fontWeight: '700', color: colors.text },
@@ -479,6 +492,8 @@ const styles = StyleSheet.create({
   itemPrice: { fontSize: 15.5, fontWeight: '700', color: colors.text },
   itemMrp: { fontSize: 12.5, color: colors.textFaint, textDecorationLine: 'line-through' },
   issue: { color: colors.danger, fontSize: 13, fontWeight: '700', marginTop: 3 },
+  quoteError: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.warningSoft, borderRadius: radius.md, padding: spacing.md },
+  quoteErrorText: { flex: 1, fontSize: 13.5, color: colors.text, lineHeight: 19 },
   issueBox: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md },
   issueSub: { color: colors.text, fontSize: 13, marginTop: 4, lineHeight: 18 },
   addMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },

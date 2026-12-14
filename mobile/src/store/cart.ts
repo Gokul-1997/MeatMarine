@@ -73,7 +73,7 @@ export const useCart = create<CartState>()(
         if (existing) {
           set({ items: get().items.map((i) => (i.key === key ? { ...i, quantity: Math.min(20, i.quantity + qty) } : i)) });
         } else {
-          set({ items: [...get().items, { ...item, key, quantity: qty }] });
+          set({ items: [...get().items, { ...item, key, quantity: Math.min(20, Math.max(1, Math.round(qty))) }] });
         }
       },
       setQty: (key, qty) =>

@@ -34,7 +34,7 @@ export default function FairWeightScreen() {
 
 const styles = StyleSheet.create({
   hero: { backgroundColor: colors.success, borderRadius: radius.lg, padding: spacing.xl, alignItems: 'center', gap: spacing.sm },
-  title: { color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'center' },
+  title: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
   sub: { color: '#E6F4EA', textAlign: 'center', fontSize: 14.5, lineHeight: 21 },
   icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.successSoft, alignItems: 'center', justifyContent: 'center' },
 });

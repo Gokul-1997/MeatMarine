@@ -8,11 +8,11 @@ import { DeliveryHint } from '@/components/DeliveryHint';
 import { Fade } from '@/components/Fade';
 import { ProductRailCard, showsPerKg } from '@/components/ProductCard';
 import { ProductImage } from '@/components/ProductImage';
-import { ProductOptions, splitLabel } from '@/components/ProductOptions';
+import { ProductOptions } from '@/components/ProductOptions';
 import { Badge, Button, ErrorView, Ionicons, Price, SectionHeader, Skeleton, Stepper, type IconName } from '@/components/ui';
 import { colors, radius, shadow, spacing } from '@/constants/theme';
 import { api, errorMessage } from '@/lib/api';
-import { netWeightFor, rupee, SOURCE_LABEL, weight } from '@/lib/format';
+import { netWeightFor, rupee, SOURCE_LABEL, splitLabel, weight } from '@/lib/format';
 import { useProduct } from '@/lib/queries';
 import type { Product } from '@/lib/types';
 import { useIsLoggedIn } from '@/store/auth';
@@ -45,7 +45,7 @@ export default function ProductScreen() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <Stack.Screen options={{ headerShown: false }} />
-        <ErrorView message={errorMessage(error)} onRetry={refetch} />
+        <ErrorView message={errorMessage(error)} error={error} onRetry={refetch} />
         <TopButtons />
       </View>
     );
@@ -133,11 +133,12 @@ function ProductDetail({ product, related }: { product: Product; related: Produc
   if (variant.pieces && isWeight) facts.push({ icon: 'grid-outline', value: variant.pieces, label: 'Pieces' });
   if (variant.serves) facts.push({ icon: 'people-outline', value: `${variant.serves} ${variant.serves === 1 ? 'person' : 'people'}`, label: 'Serves' });
 
+  const fresh = ['FISH', 'SEAFOOD', 'CHICKEN', 'MUTTON', 'READY_TO_COOK'].includes(product.kind);
   const promises = [
     product.cutOptions.length > 0 && 'Cleaned and cut the way you choose',
     'Weighed before packing. Short weight is refunded',
-    'Packed chilled at 0–4°C',
-    'No formalin, no ammonia',
+    fresh && 'Packed chilled at 0–4°C',
+    ['FISH', 'SEAFOOD', 'DRY_FISH'].includes(product.kind) && 'No formalin, no ammonia',
   ].filter(Boolean) as string[];
 
   async function notifyMe() {

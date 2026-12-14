@@ -13,7 +13,8 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { colors, font, hairline, radius, shadow, spacing } from '@/constants/theme';
+import { colors, font, hairline, radius, spacing } from '@/constants/theme';
+import { ApiError } from '@/lib/api';
 import { rupee } from '@/lib/format';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -285,21 +286,69 @@ export function Skeleton({ width = '100%', height = 16, radius: r = 8, style }: 
   return <Animated.View style={[{ width, height, borderRadius: r, backgroundColor: '#E6E8EC', opacity: pulse }, style]} />;
 }
 
-export function EmptyState({ emoji = '🐟', title, message, action, onAction }: { emoji?: string; title: string; message?: string; action?: string; onAction?: () => void }) {
+/**
+ * Friendly empty screen: an icon in a soft circle, a title, a short message and one action.
+ * `tone` colours the circle (brand red for "do something", grey for "nothing here yet").
+ */
+export function EmptyState({
+  icon = 'fish-outline',
+  tone = 'brand',
+  title,
+  message,
+  action,
+  onAction,
+  secondaryAction,
+  onSecondaryAction,
+}: {
+  icon?: IconName;
+  tone?: 'brand' | 'neutral' | 'ocean' | 'warning';
+  title: string;
+  message?: string;
+  action?: string;
+  onAction?: () => void;
+  secondaryAction?: string;
+  onSecondaryAction?: () => void;
+}) {
+  const t = {
+    brand: { bg: colors.primaryTint, ring: colors.primarySoft, fg: colors.primary },
+    neutral: { bg: colors.surfaceMuted, ring: colors.border, fg: colors.textMuted },
+    ocean: { bg: colors.oceanSoft, ring: '#D6E6FA', fg: colors.ocean },
+    warning: { bg: colors.warningSoft, ring: '#FBE3BC', fg: colors.warning },
+  }[tone];
   return (
     <View style={styles.center}>
-      <View style={styles.emptyIcon}>
-        <Text style={{ fontSize: 46 }}>{emoji}</Text>
+      <View style={[styles.emptyRing, { backgroundColor: t.ring }]}>
+        <View style={[styles.emptyIcon, { backgroundColor: t.bg }]}>
+          <Ionicons name={icon} size={42} color={t.fg} />
+        </View>
       </View>
-      <Text style={[font.h2, { marginTop: 16, textAlign: 'center' }]}>{title}</Text>
+      <Text style={styles.emptyTitle}>{title}</Text>
       {message ? <Text style={styles.emptyMessage}>{message}</Text> : null}
       {action ? <Button title={action} onPress={onAction} style={{ marginTop: 22, paddingHorizontal: 32 }} /> : null}
+      {secondaryAction ? (
+        <Pressable onPress={onSecondaryAction} hitSlop={8} style={{ marginTop: 14 }} accessibilityRole="button">
+          <Text style={styles.emptySecondary}>{secondaryAction}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
 
-export function ErrorView({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return <EmptyState emoji="🎣" title="Something went wrong" message={message} action={onRetry ? 'Try again' : undefined} onAction={onRetry} />;
+/** What went wrong, in words a customer understands: offline, server trouble, missing, or anything else. */
+export function describeError(error: unknown) {
+  const status = error instanceof ApiError ? error.status : undefined;
+  const code = error instanceof ApiError ? error.code : undefined;
+  if (code === 'NETWORK' || code === 'TIMEOUT')
+    return { icon: 'cloud-offline-outline' as IconName, title: "Can't connect right now", tone: 'neutral' as const };
+  if (status !== undefined && status >= 500) return { icon: 'construct-outline' as IconName, title: 'We’re fixing something', tone: 'warning' as const };
+  if (status === 404) return { icon: 'search-outline' as IconName, title: 'Not found', tone: 'neutral' as const };
+  return { icon: 'alert-circle-outline' as IconName, title: 'Something went wrong', tone: 'warning' as const };
+}
+
+/** Full-screen error with a retry button. Pass the error to get the right picture and title. */
+export function ErrorView({ message, onRetry, error }: { message: string; onRetry?: () => void; error?: unknown }) {
+  const look = describeError(error);
+  return <EmptyState icon={look.icon} tone={look.tone} title={look.title} message={message} action={onRetry ? 'Try again' : undefined} onAction={onRetry} />;
 }
 
 const styles = StyleSheet.create({
@@ -350,6 +399,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.md },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
-  emptyIcon: { width: 104, height: 104, borderRadius: 52, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', ...shadow },
+  emptyRing: { width: 124, height: 124, borderRadius: 62, alignItems: 'center', justifyContent: 'center' },
+  emptyIcon: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center' },
+  emptyTitle: { fontSize: 19, fontWeight: '700', color: colors.text, marginTop: 18, textAlign: 'center', letterSpacing: -0.2 },
   emptyMessage: { fontSize: 15, color: colors.textMuted, marginTop: 6, textAlign: 'center', maxWidth: 300, lineHeight: 21 },
+  emptySecondary: { color: colors.primary, fontWeight: '700', fontSize: 15 },
 });

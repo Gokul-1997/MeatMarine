@@ -4,7 +4,8 @@ import { useCart } from '@/store/cart';
 /** Banner / notification deeplinks: "category/fish", "product/<slug>", "coupon/CODE", "page/fair-weight", "order/<id>" */
 export function openDeeplink(link: string | null | undefined) {
   if (!link) return;
-  const [type, value] = link.split('/');
+  const [type, value] = link.trim().replace(/^\/+/, '').split('/');
+  if (!value) return;
   switch (type) {
     case 'category':
       return router.push({ pathname: '/category/[slug]', params: { slug: value } });

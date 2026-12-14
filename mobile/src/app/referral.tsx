@@ -1,13 +1,15 @@
 import { Image } from 'expo-image';
 import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
-import { Button, Card, LoadingView } from '@/components/ui';
+import { Button, Card, ErrorView, LoadingView } from '@/components/ui';
 import { colors, font, radius, spacing } from '@/constants/theme';
+import { errorMessage } from '@/lib/api';
 import { rupee } from '@/lib/format';
 import { useReferral } from '@/lib/queries';
 
 export default function ReferralScreen() {
-  const { data, isLoading } = useReferral();
-  if (isLoading || !data) return <LoadingView />;
+  const { data, isLoading, error, refetch } = useReferral();
+  if (isLoading) return <LoadingView />;
+  if (!data) return <ErrorView message={errorMessage(error)} error={error} onRetry={() => void refetch()} />;
 
   return (
     <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 48 }}>
@@ -53,11 +55,11 @@ export default function ReferralScreen() {
 
 const styles = StyleSheet.create({
   hero: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: spacing.xl, alignItems: 'center', gap: spacing.sm },
-  heroTitle: { color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'center' },
+  heroTitle: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
   heroSub: { color: '#FFE9E7', fontSize: 14.5, textAlign: 'center', lineHeight: 21 },
-  code: { fontSize: 28, fontWeight: '900', letterSpacing: 3, color: colors.primary, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.primary, paddingHorizontal: 20, paddingVertical: 8, borderRadius: radius.md },
+  code: { fontSize: 28, fontWeight: '700', letterSpacing: 3, color: colors.primary, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.primary, paddingHorizontal: 20, paddingVertical: 8, borderRadius: radius.md },
   stat: { flex: 1, alignItems: 'center', gap: 4 },
-  statValue: { fontSize: 22, fontWeight: '900', color: colors.text },
+  statValue: { fontSize: 22, fontWeight: '700', color: colors.text },
   step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stepNum: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   stepNumText: { color: colors.primaryDark, fontWeight: '700', fontSize: 14 },
