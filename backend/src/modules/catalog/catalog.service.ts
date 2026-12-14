@@ -72,7 +72,8 @@ export function serializeProduct(p: ProductWithRelations, stock: Map<string, num
 
 export async function listProducts(where: Prisma.ProductWhereInput, storeId?: string, take = 60) {
   const products = await prisma.product.findMany({
-    where: { isActive: true, ...where },
+    // a hidden category hides its products everywhere (search, home, related)
+    where: { isActive: true, category: { isActive: true }, ...where },
     include: productInclude,
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     take,

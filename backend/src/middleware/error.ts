@@ -30,6 +30,10 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     if (err.code === 'P2025') {
       return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Record not found' } });
     }
+    if (err.code === 'P2003') {
+      // an id in the request points at something that does not exist (e.g. a deleted product)
+      return res.status(400).json({ error: { code: 'BAD_REFERENCE', message: 'Something in this request no longer exists. Please refresh and try again.' } });
+    }
   }
   if (err instanceof SyntaxError && 'body' in err) {
     return res.status(400).json({ error: { code: 'BAD_JSON', message: 'Malformed JSON body' } });

@@ -54,6 +54,19 @@ npm run build                 # admin/dist – the API then serves it at http://
 Log in with the demo admin below. Orders, stock, prices, banners, coupons and customers
 (see [deploy/README.md](deploy/README.md#admin-web-panel)).
 
+### Tests (run before every release)
+```bash
+cd backend && npm test        # 148 API tests: OTP login, browsing, cart pricing, orders, payments, admin, riders
+cd backend && npm run test:smoke   # end-to-end run against the dev API (needs `npm run dev` running)
+cd mobile && npm test         # 101 app tests: formatting, cart, API errors, login screen, add button, options
+cd mobile && npx tsc --noEmit && npx expo lint
+cd admin && npx tsc --noEmit && npm run build
+```
+The API tests create a throw-away schema in your **local** PostgreSQL (they refuse any other host), use fake SMS
+and simulated payments, and drop the schema when they finish. Each feature is tested both ways: the normal path
+and the ways it must be refused (other people's data, sold-out stock, full slots, bad coupons, wrong codes,
+changed prices, staff-only pages, offline and server errors in the app).
+
 > The demo store is in **Velachery, Chennai** (12 km radius + listed pincodes such as 600042, 600020).
 > Use pincode **600042** on the location screen, or set your simulator location near Chennai.
 > Change the store in `backend/prisma/seed.ts` (or via the admin API) before going live.

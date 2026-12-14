@@ -63,7 +63,7 @@ catalogRouter.get('/categories/:slug/products', async (req, res) => {
 catalogRouter.get('/products/:slug', async (req, res) => {
   const { storeId } = storeQuery.parse(req.query);
   const product = await prisma.product.findFirst({
-    where: { slug: String(req.params.slug), isActive: true },
+    where: { slug: String(req.params.slug), isActive: true, category: { isActive: true } },
     include: productInclude,
   });
   if (!product) throw notFound('Product');
@@ -96,6 +96,12 @@ catalogRouter.get('/search', async (req, res) => {
 catalogRouter.post('/products/:id/notify-me', requireAuth, async (req, res) => {
   const productId = idSchema.parse(req.params.id);
   const { storeId } = z.object({ storeId: idSchema }).parse(req.body);
+  const [product, store] = await Promise.all([
+    prisma.product.findFirst({ where: { id: productId, isActive: true }, select: { id: true } }),
+    prisma.store.findFirst({ where: { id: storeId, isActive: true }, select: { id: true } }),
+  ]);
+  if (!product) throw notFound('Product');
+  if (!store) throw notFound('Store');
   await prisma.stockAlert.upsert({
     where: { userId_productId_storeId: { userId: req.user!.id, productId, storeId } },
     create: { userId: req.user!.id, productId, storeId },

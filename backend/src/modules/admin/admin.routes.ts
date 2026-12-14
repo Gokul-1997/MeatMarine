@@ -1,5 +1,5 @@
 import { Router, type Request } from 'express';
-import type { OrderStatus, Prisma } from '@prisma/client';
+import { OrderStatus, type Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { badRequest, forbidden, notFound } from '../../lib/errors';
@@ -90,7 +90,12 @@ adminRouter.get('/dashboard', async (req, res) => {
 adminRouter.get('/orders', async (req, res) => {
   const q = paginationSchema
     .extend({
-      status: z.string().optional(),
+      // comma separated, e.g. "PLACED,CONFIRMED"
+      status: z
+        .string()
+        .optional()
+        .transform((v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : undefined))
+        .pipe(z.array(z.enum(OrderStatus)).min(1).optional()),
       storeId: idSchema.optional(),
       slotDate: z.string().optional(),
       search: z.string().trim().optional(),
@@ -101,7 +106,7 @@ adminRouter.get('/orders', async (req, res) => {
   const storeId = scopedStoreId(req, q.storeId);
   const where: Prisma.OrderWhereInput = {
     ...(storeId ? { storeId } : {}),
-    ...(q.status ? { status: { in: q.status.split(',') as OrderStatus[] } } : {}),
+    ...(q.status ? { status: { in: q.status } } : {}),
     ...(q.slotDate ? { slotDate: q.slotDate } : {}),
     ...(q.search
       ? { OR: [{ orderNumber: { contains: q.search, mode: 'insensitive' } }, { user: { phone: { contains: q.search } } }] }
@@ -159,8 +164,13 @@ adminRouter.post('/orders/:id/assign', async (req, res) => {
   const id = idSchema.parse(req.params.id);
   await assertOrderInScope(req, id);
   const { deliveryPartnerId } = z.object({ deliveryPartnerId: idSchema }).parse(req.body);
-  const partner = await prisma.user.findFirst({ where: { id: deliveryPartnerId, role: 'DELIVERY' } });
+  const partner = await prisma.user.findFirst({ where: { id: deliveryPartnerId, role: 'DELIVERY', isBlocked: false } });
   if (!partner) throw notFound('Delivery partner');
+  const current = await prisma.order.findUniqueOrThrow({ where: { id }, select: { storeId: true, status: true } });
+  if (partner.storeId && partner.storeId !== current.storeId) throw badRequest('This delivery partner works for another shop');
+  if (!['PLACED', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'].includes(current.status)) {
+    throw badRequest('A delivery partner can only be assigned to an open order');
+  }
   const order = await prisma.order.update({ where: { id }, data: { deliveryPartnerId }, include: orderInclude });
   res.json({ order: serializeOrder(order) });
 });
@@ -224,6 +234,10 @@ adminRouter.put('/inventory', async (req, res) => {
     .parse(req.body);
   const storeId = scopedStoreId(req, body.storeId);
   if (!storeId) throw badRequest('storeId is required');
+  const variantIds = [...new Set(body.items.map((i) => i.variantId))];
+  const known = await prisma.productVariant.count({ where: { id: { in: variantIds } } });
+  if (known !== variantIds.length) throw badRequest('Some products in this list no longer exist. Please refresh the page.');
+  if (!(await prisma.store.findUnique({ where: { id: storeId }, select: { id: true } }))) throw notFound('Store');
 
   const before = await prisma.inventory.findMany({
     where: { storeId, variantId: { in: body.items.map((i) => i.variantId) } },
