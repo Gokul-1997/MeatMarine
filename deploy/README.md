@@ -129,14 +129,19 @@ It works in any browser, on a computer or a phone. `bash deploy/update.sh` build
 
 | Section | What you can do |
 |---|---|
-| Today | Today's sales, new / packing / on-the-way orders, items running low |
-| Orders | New orders first, one-tap next step (confirm → packing → out for delivery → delivered), weight entry with automatic refunds, cancel with refund, call or WhatsApp the customer, open the address in Google Maps |
+| Dashboard | Today's sales and orders, orders in progress, sales for the last 14 days, items running low, best sellers |
+| Orders | New orders first, one-tap next step (confirm → packing → out for delivery → delivered), weight entry with automatic refunds, cancel with refund, call or WhatsApp the customer, open the address in Google Maps, print a packing slip |
+| Customers | Search customers, call or WhatsApp them, add wallet money |
+| Products | Add and edit products: **photos** (crop, reorder, choose the cover), name, Tamil name, description, sizes with MRP and price, cutting styles, show or hide, *Bestseller* and *Today's catch*, with a preview of the app's card |
+| Categories | Order, pictures, Tamil names, show or hide |
 | Stock | How many packs of each item are left; 0 shows *Sold out* in the app |
-| Products | Prices, MRP, show or hide items, *Bestseller* and *Today's catch* |
-| Offers & banners | Home-screen banners (with a preview) and coupon codes |
-| Customers | Search customers, add wallet money |
+| Banners | Home-screen banners with a true-to-size preview: text on colour or your own picture, and what opens when tapped |
+| Coupons | Add and edit coupon codes, limits, dates, first-order-only |
 
-- **Log in** with the owner's number (the admin account). Store managers see only Today, Orders and Stock.
+- **Photos** are cropped and shrunk in the browser (under 2 MB, location data removed) and kept in the database,
+  so the daily database backup includes them. Phone photos (JPG, PNG, WebP) work; HEIC needs
+  *Most Compatible* in the iPhone camera settings.
+- **Log in** with the owner's number (the admin account). Store managers see only Dashboard, Orders and Stock.
   Other numbers are refused. Until SMS is set up the login code is in the server log:
 
   ```bash

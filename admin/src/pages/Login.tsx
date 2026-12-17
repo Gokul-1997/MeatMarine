@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, errorText } from '../api';
-import { Button, Field } from '../components/ui';
+import { ArrowRight, BellRing, Boxes, ImagePlus, ShieldCheck } from 'lucide-react';
+import { Affix, Button, Field } from '../components/ui';
 import { setSession, takeEndReason, type Session } from '../session';
 import { unlockSound } from '../sound';
 import emblem from '../assets/emblem.png';
@@ -85,86 +86,130 @@ export function Login() {
 
   return (
     <main className="login">
-      <div className="login-card">
-        <img src={emblem} alt="" className="login-logo" width={72} height={72} />
-        <h1>Meat &amp; Marine</h1>
-        <p className="muted">Shop admin · log in with the owner's mobile number</p>
+      <section className="login-brand" aria-hidden>
+        <div className="login-brand-top">
+          <img src={emblem} alt="" width={44} height={44} />
+          <span>
+            <strong>Meat &amp; Marine</strong>
+            <small>Shop admin</small>
+          </span>
+        </div>
+        <div className="login-brand-copy">
+          <h2>Run the whole shop from one screen.</h2>
+          <ul>
+            <li>
+              <BellRing size={18} strokeWidth={2} /> New orders ring here the moment they come in
+            </li>
+            <li>
+              <Boxes size={18} strokeWidth={2} /> Stock, prices and sizes in one place
+            </li>
+            <li>
+              <ImagePlus size={18} strokeWidth={2} /> Your own photos, cropped to fit the app
+            </li>
+          </ul>
+        </div>
+        <p className="login-brand-foot">Fresh fish &amp; meat, cleaned and delivered</p>
+      </section>
 
-        {step === 'phone' ? (
-          <form onSubmit={sendCode} noValidate>
-            <Field label="Mobile number">
-              {(id) => (
-                <div className="phone-input">
-                  <span aria-hidden>+91</span>
+      <section className="login-panel">
+        <div className="login-card">
+          <img src={emblem} alt="" className="login-logo" width={56} height={56} />
+          <h1>{step === 'phone' ? 'Log in' : 'Enter the code'}</h1>
+          <p className="muted">{step === 'phone' ? 'Use the mobile number of the shop’s owner or team.' : 'We sent a 6 digit code by SMS. It is valid for 5 minutes.'}</p>
+
+          {step === 'phone' ? (
+            <form onSubmit={sendCode} noValidate className="login-form">
+              <Field label="Mobile number">
+                {(id) => (
+                  <Affix prefix="+91">
+                    <input
+                      id={id}
+                      className="input input-lg"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      placeholder="10 digit number"
+                      value={phone}
+                      disabled={busy}
+                      onChange={(e) => {
+                        if (!requestInFlight.current) setPhone(cleanPhone(e.target.value));
+                      }}
+                      autoFocus
+                    />
+                  </Affix>
+                )}
+              </Field>
+              {error ? (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              <Button kind="primary" size="lg" type="submit" busy={busy} block iconRight={ArrowRight}>
+                {waitingForCode ? 'Enter code' : 'Send code'}
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={logIn} noValidate className="login-form">
+              <p className="login-sent">
+                <span>
+                  Sent to <strong>+91 {phone.slice(0, 5)} {phone.slice(5)}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="text-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!requestInFlight.current) {
+                      setStep('phone');
+                      setError(null);
+                    }
+                  }}
+                >
+                  Change number
+                </button>
+              </p>
+              <Field label="Login code">
+                {(id) => (
                   <input
                     id={id}
-                    type="tel"
+                    className="input code-input"
                     inputMode="numeric"
-                    autoComplete="tel-national"
-                    placeholder="10 digit number"
-                    value={phone}
+                    autoComplete="one-time-code"
+                    placeholder="••••••"
+                    value={code}
                     disabled={busy}
-                    onChange={(e) => { if (!requestInFlight.current) setPhone(cleanPhone(e.target.value)); }}
+                    maxLength={6}
+                    onChange={(e) => {
+                      if (!requestInFlight.current) setCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    }}
                     autoFocus
                   />
-                </div>
-              )}
-            </Field>
-            {error ? (
-              <p className="form-error" role="alert">
-                {error}
+                )}
+              </Field>
+              {error ? (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              <Button kind="primary" size="lg" type="submit" busy={busy} block>
+                Log in
+              </Button>
+              <p className="login-resend">
+                {wait > 0 ? (
+                  <span className="muted">Send the code again in {wait}s</span>
+                ) : (
+                  <button type="button" className="text-btn" onClick={() => void sendCode()} disabled={busy}>
+                    Send the code again
+                  </button>
+                )}
               </p>
-            ) : null}
-            <Button kind="primary" type="submit" busy={busy} className="btn-block">
-              {waitingForCode ? 'Enter code' : 'Send code'}
-            </Button>
-          </form>
-        ) : (
-          <form onSubmit={logIn} noValidate>
-            <p className="login-sent">
-              Code sent for <strong>+91 {phone.slice(0, 5)} {phone.slice(5)}</strong>{' '}
-              <button type="button" className="link" disabled={busy} onClick={() => { if (!requestInFlight.current) { setStep('phone'); setError(null); } }}>
-                Change
-              </button>
-            </p>
-            <p className="muted">Use the latest 6 digit code. It is valid for 5 minutes.</p>
-            <Field label="Login code">
-              {(id) => (
-                <input
-                  id={id}
-                  className="code-input"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  placeholder="6 digit code"
-                  value={code}
-                  disabled={busy}
-                  maxLength={6}
-                  onChange={(e) => { if (!requestInFlight.current) setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); }}
-                  autoFocus
-                />
-              )}
-            </Field>
-            {error ? (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            ) : null}
-            <Button kind="primary" type="submit" busy={busy} className="btn-block">
-              Log in
-            </Button>
-            <p className="login-resend">
-              {wait > 0 ? (
-                <span className="muted">Send the code again in {wait}s</span>
-              ) : (
-                <button type="button" className="link" onClick={() => void sendCode()} disabled={busy}>
-                  Send the code again
-                </button>
-              )}
-            </p>
-          </form>
-        )}
-      </div>
-      <p className="login-foot muted">Only the shop's own team can log in here.</p>
+            </form>
+          )}
+        </div>
+        <p className="login-foot muted">
+          <ShieldCheck size={14} strokeWidth={2} aria-hidden /> Only the shop’s own team can log in here.
+        </p>
+      </section>
     </main>
   );
 }

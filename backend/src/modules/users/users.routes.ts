@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { prisma } from '../../lib/prisma';
 import { notFound } from '../../lib/errors';
-import { idSchema, phoneSchema } from '../../lib/validators';
+import { idSchema, patchSchema, phoneSchema } from '../../lib/validators';
 import { requireAuth } from '../../middleware/auth';
 import { publicUser } from '../auth/auth.service';
 
@@ -51,6 +51,9 @@ const addressSchema = z.object({
   isDefault: z.boolean().optional(),
 });
 
+// an edit changes only the fields it sends (a name change must not reset the label to HOME)
+const addressUpdateSchema = patchSchema(addressSchema);
+
 usersRouter.get('/addresses', async (req, res) => {
   const addresses = await prisma.address.findMany({
     where: { userId: req.user!.id, isDeleted: false },
@@ -73,7 +76,7 @@ usersRouter.post('/addresses', async (req, res) => {
 
 usersRouter.patch('/addresses/:id', async (req, res) => {
   const id = idSchema.parse(req.params.id);
-  const body = addressSchema.partial().parse(req.body);
+  const body = addressUpdateSchema.parse(req.body);
   const userId = req.user!.id;
   const existing = await prisma.address.findFirst({ where: { id, userId, isDeleted: false } });
   if (!existing) throw notFound('Address');

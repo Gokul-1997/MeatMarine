@@ -18,7 +18,8 @@ export function adminWebRouter(): Router {
     helmet({
       contentSecurityPolicy: {
         directives: {
-          'img-src': ["'self'", 'data:', 'https:'],
+          // blob: previews of a photo being cropped before upload
+          'img-src': ["'self'", 'data:', 'blob:', 'https:'],
           // The server can run on plain http until a domain + HTTPS is set up; upgrading the panel's
           // own requests to https would break it there.
           'upgrade-insecure-requests': null,

@@ -1,182 +1,210 @@
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, errorText } from '../api';
-import { Badge, Button, Empty, ErrorState, Loading, PageHead, Switch } from '../components/ui';
-import { paiseInput, rupees, toPaise, weight } from '../format';
-import { toast } from '../toast';
-import type { Product, Variant } from '../types';
+import { ChevronRight, Fish, ImagePlus, Plus, SearchX } from 'lucide-react';
+import { Badge, Callout, Card, EmptyState, ErrorState, LinkButton, PageHeader, PageLoading, SearchInput, Tabs } from '../components/ui';
+import { ProductThumb } from '../components/Thumb';
+import { plural, rupees } from '../format';
+import { sampleProductPhoto } from '../placeholders';
+import { useCategories, useProducts } from '../queries';
+import { href, navigate, useRoute } from '../router';
+import type { Product } from '../types';
 
-function useSaved(queryKey = ['products']) {
-  const queryClient = useQueryClient();
-  return () => {
-    void queryClient.invalidateQueries({ queryKey });
-    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
-  };
+type Show = 'all' | 'live' | 'hidden' | 'photo';
+
+const activeSizes = (p: Product) => p.variants.filter((v) => v.isActive);
+
+function priceText(p: Product) {
+  const prices = activeSizes(p).map((v) => v.price);
+  if (!prices.length) return '—';
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  return min === max ? rupees(min) : `${rupees(min)} – ${rupees(max)}`;
+}
+
+function stockOf(p: Product) {
+  const sizes = activeSizes(p);
+  if (!sizes.length || sizes.some((v) => v.stock === null || v.stock === undefined)) return null;
+  return sizes.reduce((s, v) => s + (v.stock ?? 0), 0);
 }
 
 export function Products() {
+  const { query } = useRoute();
+  const products = useProducts();
+  const categories = useCategories();
   const [search, setSearch] = useState('');
-  const q = useQuery({ queryKey: ['products'], queryFn: () => api<{ products: Product[] }>('/admin/products').then((r) => r.products) });
+  const [category, setCategory] = useState(query.get('category') ?? '');
+  const [show, setShow] = useState<Show>('all');
 
-  const groups = useMemo(() => {
+  const all = products.data ?? [];
+  const counts = {
+    all: all.length,
+    live: all.filter((p) => p.isActive).length,
+    hidden: all.filter((p) => !p.isActive).length,
+    photo: all.filter((p) => p.imageUrls.length === 0).length,
+  };
+  const samples = all.filter((p) => p.imageUrls.length === 0 && sampleProductPhoto(p.slug)).length;
+
+  const rows = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const map = new Map<string, { name: string; sort: number; products: Product[] }>();
-    for (const p of q.data ?? []) {
-      if (term && !`${p.name} ${p.localName ?? ''} ${p.category.name}`.toLowerCase().includes(term)) continue;
-      const g = map.get(p.category.id) ?? { name: p.category.name, sort: p.category.sortOrder, products: [] };
-      g.products.push(p);
-      map.set(p.category.id, g);
-    }
-    return [...map.values()].sort((a, b) => a.sort - b.sort);
-  }, [q.data, search]);
+    return all.filter((p) => {
+      if (category && p.categoryId !== category) return false;
+      if (show === 'live' && !p.isActive) return false;
+      if (show === 'hidden' && p.isActive) return false;
+      if (show === 'photo' && p.imageUrls.length > 0) return false;
+      if (term && !`${p.name} ${p.localName ?? ''} ${p.category.name} ${p.tags.join(' ')}`.toLowerCase().includes(term)) return false;
+      return true;
+    });
+  }, [all, search, category, show]);
 
-  if (q.isPending) return <Loading />;
-  if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  if (products.isPending) return <PageLoading rows={8} />;
+  if (products.error) return <ErrorState error={products.error} onRetry={() => void products.refetch()} />;
 
   return (
     <>
-      <PageHead title="Products" sub="Change prices and choose what customers see in the app. Changes show in the app at once." />
-      <div className="toolbar">
-        <input type="search" className="search" placeholder="Search products" aria-label="Search products" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </div>
-      {groups.length === 0 ? (
-        <Empty title="No product matches this search" />
-      ) : (
-        groups.map((g) => (
-          <section key={g.name} className="product-group">
-            <h2 className="group-title">{g.name}</h2>
-            <div className="product-grid">
-              {g.products.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-          </section>
-        ))
-      )}
-    </>
-  );
-}
+      <PageHeader
+        title="Products"
+        description={`${plural(counts.all, 'product')} · ${counts.live} showing in the app`}
+        actions={
+          <LinkButton kind="primary" icon={Plus} href={href('products', 'new')}>
+            Add product
+          </LinkButton>
+        }
+      />
 
-function ProductCard({ product: p }: { product: Product }) {
-  const saved = useSaved();
-  const [note, setNote] = useState(p.catchNote ?? '');
-  const update = useMutation({
-    mutationFn: (body: Partial<Pick<Product, 'isActive' | 'isBestseller' | 'isTodaysCatch' | 'catchNote'>>) =>
-      api(`/admin/products/${p.id}`, { method: 'PATCH', body }),
-    onSuccess: () => {
-      toast(`${p.name} updated`);
-      saved();
-    },
-    onError: (err) => toast(errorText(err), 'error'),
-  });
-
-  return (
-    <article className={`card product ${p.isActive ? '' : 'is-hidden'}`}>
-      <header className="product-head">
-        <div>
-          <h3>{p.name}</h3>
-          {p.localName ? <span className="muted small">{p.localName}</span> : null}
-        </div>
-        {!p.isActive ? <Badge tone="muted">Hidden</Badge> : p.isTodaysCatch ? <Badge tone="info">Today's catch</Badge> : null}
-      </header>
-
-      <div className="switches">
-        <Switch label="Show in app" checked={p.isActive} disabled={update.isPending} onChange={(v) => update.mutate({ isActive: v })} />
-        <Switch label="Bestseller" checked={p.isBestseller} disabled={update.isPending} onChange={(v) => update.mutate({ isBestseller: v })} />
-        <Switch label="Today's catch" checked={p.isTodaysCatch} disabled={update.isPending} onChange={(v) => update.mutate({ isTodaysCatch: v })} />
-      </div>
-
-      {p.isTodaysCatch ? (
-        <form
-          className="inline-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            update.mutate({ catchNote: note.trim() });
-          }}
+      {counts.photo > 0 && show !== 'photo' ? (
+        <Callout
+          tone="info"
+          icon={ImagePlus}
+          title={`${plural(counts.photo, 'product')} without your own photo`}
+          action={
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShow('photo')}>
+              Show them
+            </button>
+          }
         >
-          <input
-            className="input"
-            maxLength={80}
-            placeholder="e.g. Fresh from the boat this morning"
-            aria-label={`Note for ${p.name}`}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
+          {samples > 0 ? `The app shows a sample photo for ${samples === counts.photo ? 'these' : `${samples} of them`} until you add a photo of your own fish and meat.` : 'Customers trust real photos of your own fish and meat. Add one on each product page.'}
+        </Callout>
+      ) : null}
+
+      <Card flush className="list-card">
+        <div className="list-toolbar">
+          <Tabs
+            label="Show"
+            value={show}
+            onChange={setShow}
+            items={[
+              { key: 'all', label: 'All', count: counts.all },
+              { key: 'live', label: 'In the app', count: counts.live },
+              { key: 'hidden', label: 'Hidden', count: counts.hidden },
+              { key: 'photo', label: 'Needs photo', count: counts.photo },
+            ]}
           />
-          <Button small type="submit" disabled={note.trim() === (p.catchNote ?? '')} busy={update.isPending}>
-            Save note
-          </Button>
-        </form>
-      ) : null}
+          <div className="list-toolbar-row">
+            <SearchInput value={search} onChange={setSearch} placeholder="Search by name, Tamil name or word" shortcut />
+            <select className="input select-inline" aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">All categories</option>
+              {(categories.data ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
-      <ul className="variants">
-        {p.variants.map((v) => (
-          // a new key when the saved price changes, so the boxes show the latest saved values
-          <VariantRow key={`${v.id}:${v.mrp}:${v.price}`} variant={v} />
-        ))}
-      </ul>
-    </article>
-  );
-}
-
-function VariantRow({ variant: v }: { variant: Variant }) {
-  const saved = useSaved();
-  const [mrp, setMrp] = useState(paiseInput(v.mrp));
-  const [price, setPrice] = useState(paiseInput(v.price));
-  const mrpP = toPaise(mrp);
-  const priceP = toPaise(price);
-  const changed = mrpP !== v.mrp || priceP !== v.price;
-  const problem =
-    mrpP === null || mrpP <= 0 ? 'Enter the MRP' : priceP === null || priceP <= 0 ? 'Enter the price' : priceP > mrpP ? 'Price is more than MRP' : null;
-
-  const update = useMutation({
-    mutationFn: (body: Partial<Pick<Variant, 'mrp' | 'price' | 'isActive'>>) => api(`/admin/variants/${v.id}`, { method: 'PATCH', body }),
-    onSuccess: () => {
-      toast('Saved');
-      saved();
-    },
-    onError: (err) => toast(errorText(err), 'error'),
-  });
-
-  const off = mrpP && priceP && mrpP > priceP ? Math.round(((mrpP - priceP) / mrpP) * 100) : 0;
-  return (
-    <li className={`variant ${v.isActive ? '' : 'is-hidden'}`}>
-      <div className="variant-name">
-        <strong>{v.label}</strong>
-        <span className="muted small">
-          {weight(v.grossWeightG)} before cleaning · about {weight(v.netWeightG)} after
-          {v.pieces ? ` · ${v.pieces} pieces` : ''}
-        </span>
-      </div>
-      <form
-        className="variant-edit"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!problem && changed) update.mutate({ mrp: mrpP!, price: priceP! });
-        }}
-      >
-        <label className="money">
-          <span>MRP ₹</span>
-          <input inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} aria-label={`MRP of ${v.label}`} />
-        </label>
-        <label className="money">
-          <span>Price ₹</span>
-          <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label={`Selling price of ${v.label}`} />
-        </label>
-        {changed ? (
-          <Button small kind="primary" type="submit" disabled={!!problem} busy={update.isPending}>
-            Save
-          </Button>
-        ) : off > 0 ? (
-          <span className="muted small">{off}% off</span>
-        ) : null}
-        <Switch label="Show" checked={v.isActive} disabled={update.isPending} onChange={(on) => update.mutate({ isActive: on })} />
-      </form>
-      {changed && problem ? <span className="field-error">{problem}</span> : null}
-      {changed && !problem ? (
-        <span className="muted small">
-          Was {rupees(v.price)} (MRP {rupees(v.mrp)})
-        </span>
-      ) : null}
-    </li>
+        {rows.length === 0 ? (
+          all.length === 0 ? (
+            <EmptyState
+              icon={Fish}
+              title="No products yet"
+              action={
+                <LinkButton kind="primary" icon={Plus} href={href('products', 'new')}>
+                  Add your first product
+                </LinkButton>
+              }
+            />
+          ) : (
+            <EmptyState icon={SearchX} title="No product matches">
+              Try another word or category.
+            </EmptyState>
+          )
+        ) : (
+          <div className="table-wrap">
+            <table className="table table-click products-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th className="hide-sm">Category</th>
+                  <th className="hide-sm">Sizes</th>
+                  <th className="num">Price</th>
+                  <th className="num hide-sm">In stock</th>
+                  <th className="hide-sm">Status</th>
+                  <th>
+                    <span className="sr-only">Open</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((p) => {
+                  const stock = stockOf(p);
+                  const sample = p.imageUrls.length === 0;
+                  return (
+                    <tr key={p.id} onClick={() => navigate('products', p.id)} className={p.isActive ? undefined : 'is-muted'}>
+                      <td>
+                        <div className="cell-product">
+                          <ProductThumb imageUrl={p.imageUrls[0]} slug={p.slug} kind={p.kind} size={48} />
+                          <div>
+                            <a className="cell-title" href={href('products', p.id)} onClick={(e) => e.stopPropagation()}>
+                              {p.name}
+                            </a>
+                            <div className="cell-sub">
+                              {p.localName ? <span className="tamil">{p.localName}</span> : null}
+                              {p.localName && sample ? ' · ' : null}
+                              {sample ? <span className="sample-note">{sampleProductPhoto(p.slug) ? 'Sample photo' : 'No photo'}</span> : null}
+                            </div>
+                            {p.isActive ? null : (
+                              <Badge tone="neutral" dot className="show-sm">
+                                Hidden
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hide-sm">{p.category.name}</td>
+                      <td className="hide-sm cell-sub">
+                        {activeSizes(p)
+                          .map((v) => v.label)
+                          .join(', ') || 'None shown'}
+                      </td>
+                      <td className="num cell-strong nowrap">{priceText(p)}</td>
+                      <td className="num hide-sm">
+                        {stock === null ? '—' : stock === 0 ? <Badge tone="danger">Sold out</Badge> : <span className={stock <= 3 ? 'text-warning' : undefined}>{stock}</span>}
+                      </td>
+                      <td className="hide-sm">
+                        <div className="badge-row">
+                          {p.isActive ? (
+                            <Badge tone="success" dot>
+                              In the app
+                            </Badge>
+                          ) : (
+                            <Badge tone="neutral" dot>
+                              Hidden
+                            </Badge>
+                          )}
+                          {p.isTodaysCatch ? <Badge tone="info">Today’s catch</Badge> : null}
+                          {p.isBestseller ? <Badge tone="warning">Bestseller</Badge> : null}
+                        </div>
+                      </td>
+                      <td className="cell-action">
+                        <ChevronRight className="row-chevron" aria-hidden size={18} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </>
   );
 }

@@ -15,6 +15,7 @@ import { ordersRouter } from './modules/orders/orders.routes';
 import { paymentsRouter } from './modules/payments/payments.routes';
 import { adminRouter } from './modules/admin/admin.routes';
 import { deliveryRouter } from './modules/delivery/delivery.routes';
+import { expandMediaUrls, mediaRouter } from './modules/media/media.routes';
 import { adminWebRouter } from './admin-web';
 
 export function createApp() {
@@ -43,6 +44,7 @@ export function createApp() {
   });
 
   const api = express.Router();
+  api.use(expandMediaUrls());
   api.use('/auth', authRouter);
   api.use('/users', usersRouter);
   api.use('/stores', storesRouter);
@@ -53,6 +55,9 @@ export function createApp() {
   api.use('/admin', adminRouter);
   api.use('/delivery', deliveryRouter);
   app.use('/api/v1', api);
+
+  // photos uploaded in the admin panel
+  app.use('/media', mediaRouter);
 
   // shop admin web panel (built from admin/)
   app.use('/admin', adminWebRouter());

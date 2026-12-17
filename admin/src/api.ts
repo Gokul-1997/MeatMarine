@@ -52,20 +52,31 @@ function refresh(): Promise<RefreshResult> {
 interface Options {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  /** a file sent as it is (photo uploads), instead of a JSON body */
+  raw?: Blob;
   /** false: send no login (OTP screens) */
   auth?: boolean;
 }
 
-export async function api<T>(path: string, { method, body, auth = true }: Options = {}): Promise<T> {
+/** What to say when the server (or nginx in front of it) answers without its own message. */
+function fallbackMessage(status: number) {
+  if (status === 413) return 'This file is too big to upload.';
+  if (status === 429) return 'Too many tries. Please wait a minute and try again.';
+  if (status === 502 || status === 503 || status === 504) return 'The server is not answering right now. Please try again in a minute.';
+  return `Something went wrong (${status}). Please try again.`;
+}
+
+export async function api<T>(path: string, { method, body, raw, auth = true }: Options = {}): Promise<T> {
   const send = () => {
     const token = auth ? getSession()?.accessToken : undefined;
+    const hasBody = body !== undefined || raw !== undefined;
     return fetch(BASE + path, {
-      method: method ?? (body === undefined ? 'GET' : 'POST'),
+      method: method ?? (hasBody ? 'POST' : 'GET'),
       headers: {
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(raw ? { 'Content-Type': raw.type || 'application/octet-stream' } : body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
   };
 
@@ -90,7 +101,7 @@ export async function api<T>(path: string, { method, body, auth = true }: Option
   if (!res.ok) {
     const e = data?.error;
     if (res.status === 401 && auth) clearSession('Please log in again.');
-    throw new ApiError(res.status, e?.code ?? `HTTP_${res.status}`, e?.message ?? `Something went wrong (${res.status}). Please try again.`, e?.details);
+    throw new ApiError(res.status, e?.code ?? `HTTP_${res.status}`, e?.message ?? fallbackMessage(res.status), e?.details);
   }
   return data as T;
 }

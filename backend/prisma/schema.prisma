@@ -321,6 +321,22 @@ model StockAlert {
   @@unique([userId, productId, storeId])
 }
 
+// Photos uploaded from the admin panel (product, category and banner pictures). They are kept in the database,
+// so they are part of every database backup and need no extra storage set-up. Served at /media/<id>.<ext>;
+// products, categories and banners store that path, and the API turns it into a full address for the app.
+model MediaFile {
+  id          String   @id @default(cuid())
+  mime        String
+  ext         String // jpg | png | webp
+  bytes       Bytes
+  size        Int
+  width       Int
+  height      Int
+  sha256      String   @unique
+  createdById String?
+  createdAt   DateTime @default(now())
+}
+
 model Banner {
   id        String   @id @default(cuid())
   title     String

@@ -51,12 +51,12 @@ npm install
 npm run dev                   # http://localhost:5174/admin/  (uses the API on localhost:4000)
 npm run build                 # admin/dist – the API then serves it at http://localhost:4000/admin
 ```
-Log in with the demo admin below. Orders, stock, prices, banners, coupons and customers
+Log in with the demo admin below. Orders, stock, products with photos, categories, banners, coupons and customers
 (see [deploy/README.md](deploy/README.md#admin-web-panel)).
 
 ### Tests (run before every release)
 ```bash
-cd backend && npm test        # 148 API tests: OTP login, browsing, cart pricing, orders, payments, admin, riders
+cd backend && npm test        # 169 API tests: OTP login, browsing, cart pricing, orders, payments, admin, photos, riders
 cd backend && npm run test:smoke   # end-to-end run against the dev API (needs `npm run dev` running)
 cd mobile && npm test         # 101 app tests: formatting, cart, API errors, login screen, add button, options
 cd mobile && npx tsc --noEmit && npx expo lint
@@ -124,6 +124,7 @@ backend (Express 5 + Prisma)
   ├─ modules/orders      place order (atomic stock reservation), cancel/refund, review, reorder
   ├─ modules/payments    Razorpay verify + webhook (idempotent)
   ├─ modules/admin       dashboard, order ops, weight recording, inventory, catalog, coupons, banners
+  ├─ modules/media       photo uploads (kept in PostgreSQL, so backups include them), served at /media
   ├─ admin-web.ts        serves the admin web panel (admin/, React + Vite) at /admin
   ├─ modules/delivery    rider endpoints (picked up / delivered)
   └─ background job      expires unpaid online orders every minute
@@ -169,7 +170,7 @@ Order status flow: `PENDING_PAYMENT → PLACED → CONFIRMED → PACKING → OUT
 > (Node.js, PostgreSQL, tables, catalog, nginx, HTTPS, firewall, backups): `sudo bash deploy/ec2-setup.sh`.
 
 1. **Store data** – real store address/lat/lng, radius, pincodes, hours (`STORE_*` in `backend/.env`, then `npm run store:sync`); slot timings & capacity in `seed.ts`.
-2. **Product photos** – upload images (S3 / Cloudinary) and set `imageUrls`; the app shows illustrated placeholders until then.
+2. **Product photos** – in the admin panel open *Products → a product → Photos* (and *Categories*, *Banners*). Each photo is cropped to the app's shape in the browser; the app shows the sample photos until then.
 3. **Marketing copy** – review claims shown in the app ("Kasimedu harbour", "no chemicals", "0–4°C", referral amount) and change anything that isn't true for your business.
 4. **Secrets** – long random `JWT_*` / `OTP_SECRET` (`openssl rand -hex 32`).
 5. **OTP** – follow the [MSG91 setup guide](deploy/MSG91_SETUP.md): DLT registration, PE–TM chain, sender/template approval, provider check, and real login test → `OTP_PROVIDER=msg91`, `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID`.
@@ -180,6 +181,6 @@ Order status flow: `PENDING_PAYMENT → PLACED → CONFIRMED → PACKING → OUT
 10. **Legal pages** – privacy policy & terms URLs (required by Play Store / App Store), FSSAI licence number in the app.
 
 ## 6. Next phases (not built yet)
-- Admin panel: add new products with photos, edit categories, delivery-partner accounts.
+- Admin panel: delivery-partner accounts.
 - **Delivery partner app** using the `/delivery` API + live rider location on a map.
 - Subscriptions (weekly fish box), Tamil language UI, invoices (GST) by email.

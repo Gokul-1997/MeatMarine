@@ -1,11 +1,13 @@
-import { Router, type Request } from 'express';
+import express, { Router, type Request } from 'express';
 import { OrderStatus, type Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
-import { badRequest, forbidden, notFound } from '../../lib/errors';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/errors';
 import { notifyUser } from '../../lib/notify';
-import { nowInZone, zonedToUtc } from '../../lib/time';
-import { idSchema, paginationSchema } from '../../lib/validators';
+import { addDays, nowInZone, zonedToUtc } from '../../lib/time';
+import { idSchema, paginationSchema, patchSchema, slugify } from '../../lib/validators';
+import { MEDIA_MAX_BYTES, MEDIA_UPLOAD_TYPES, mediaPath, normalizeImageRef, normalizeImageRefs, saveMedia } from '../media/media.service';
+import { absoluteMediaUrl, imageRefSchema } from '../media/media.routes';
 import { requireRole } from '../../middleware/auth';
 import { creditWallet } from '../wallet/wallet.service';
 import {
@@ -46,14 +48,19 @@ adminRouter.get('/dashboard', async (req, res) => {
   const storeId = scopedStoreId(req, z.object({ storeId: idSchema.optional() }).parse(req.query).storeId);
   const today = nowInZone().date;
   const since = zonedToUtc(today, '00:00');
-  const where: Prisma.OrderWhereInput = { createdAt: { gte: since }, ...(storeId ? { storeId } : {}) };
+  const shop = storeId ? { storeId } : {};
+  const where: Prisma.OrderWhereInput = { createdAt: { gte: since }, ...shop };
+  // sales count every order except cancelled ones and online payments that never went through
+  const counted: Prisma.OrderWhereInput = { ...shop, status: { notIn: ['CANCELLED', 'PENDING_PAYMENT'] } };
+  const TREND_DAYS = 14;
+  const trendFrom = addDays(today, -(TREND_DAYS - 1));
 
-  const [byStatus, openByStatus, revenue, lowStock, pendingAlerts] = await Promise.all([
+  const [byStatus, openByStatus, revenue, lowStock, pendingAlerts, recent, top] = await Promise.all([
     prisma.order.groupBy({ by: ['status'], where, _count: { _all: true } }),
     // orders still being handled, whatever day they were placed (a slot order from yesterday counts too)
     prisma.order.groupBy({
       by: ['status'],
-      where: { status: { in: ['PLACED', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'] }, ...(storeId ? { storeId } : {}) },
+      where: { status: { in: ['PLACED', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'] }, ...shop },
       _count: { _all: true },
     }),
     prisma.order.aggregate({
@@ -62,12 +69,41 @@ adminRouter.get('/dashboard', async (req, res) => {
       _count: { _all: true },
     }),
     prisma.inventory.findMany({
-      where: { quantity: { lte: 3 }, ...(storeId ? { storeId } : {}), variant: { isActive: true } },
-      include: { variant: { include: { product: { select: { name: true } } } } },
+      where: { quantity: { lte: 3 }, ...shop, variant: { isActive: true, product: { isActive: true } } },
+      include: { variant: { include: { product: { select: { id: true, name: true, slug: true, kind: true, imageUrls: true } } } } },
+      orderBy: [{ quantity: 'asc' }],
       take: 50,
     }),
-    prisma.stockAlert.count({ where: { notifiedAt: null } }),
+    prisma.stockAlert.count({ where: { notifiedAt: null, ...shop } }),
+    prisma.order.findMany({
+      where: { ...counted, createdAt: { gte: zonedToUtc(trendFrom, '00:00') } },
+      select: { createdAt: true, payable: true, walletUsed: true },
+    }),
+    prisma.orderItem.groupBy({
+      by: ['productId'],
+      where: { order: { ...counted, createdAt: { gte: zonedToUtc(addDays(today, -6), '00:00') } } },
+      _sum: { quantity: true, lineTotal: true },
+      orderBy: { _sum: { lineTotal: 'desc' } },
+      take: 5,
+    }),
   ]);
+
+  // sales per shop day for the chart, oldest first, today last
+  const trend = Array.from({ length: TREND_DAYS }, (_, i) => ({ date: addDays(trendFrom, i), orders: 0, revenue: 0 }));
+  const byDay = new Map(trend.map((d) => [d.date, d]));
+  for (const o of recent) {
+    const day = byDay.get(nowInZone(o.createdAt).date);
+    if (!day) continue;
+    day.orders += 1;
+    day.revenue += o.payable + o.walletUsed;
+  }
+  const products = top.length
+    ? await prisma.product.findMany({
+        where: { id: { in: top.map((t) => t.productId) } },
+        select: { id: true, name: true, localName: true, slug: true, kind: true, imageUrls: true },
+      })
+    : [];
+
   res.json({
     date: today,
     orders: revenue._count._all,
@@ -77,11 +113,22 @@ adminRouter.get('/dashboard', async (req, res) => {
     lowStock: lowStock.map((i) => ({
       storeId: i.storeId,
       variantId: i.variantId,
+      productId: i.variant.product.id,
       product: i.variant.product.name,
+      slug: i.variant.product.slug,
+      kind: i.variant.product.kind,
+      imageUrl: i.variant.product.imageUrls[0] ?? null,
       variant: i.variant.label,
       quantity: i.quantity,
     })),
     pendingStockAlerts: pendingAlerts,
+    trend,
+    // best sellers of the last 7 days, by sales
+    topProducts: top.flatMap((t) => {
+      const p = products.find((x) => x.id === t.productId);
+      if (!p) return [];
+      return [{ productId: p.id, name: p.name, localName: p.localName, slug: p.slug, kind: p.kind, imageUrl: p.imageUrls[0] ?? null, quantity: t._sum.quantity ?? 0, revenue: t._sum.lineTotal ?? 0 }];
+    }),
   });
 });
 
@@ -205,15 +252,19 @@ adminRouter.get('/inventory', async (req, res) => {
   const variants = await prisma.productVariant.findMany({
     where: { isActive: true, product: { isActive: true } },
     include: {
-      product: { select: { name: true, localName: true, category: { select: { name: true } } } },
+      product: { select: { id: true, slug: true, kind: true, imageUrls: true, name: true, localName: true, category: { select: { name: true } } } },
       inventory: { where: { storeId } },
     },
-    orderBy: [{ product: { categoryId: 'asc' } }, { product: { name: 'asc' } }, { sortOrder: 'asc' }],
+    orderBy: [{ product: { category: { sortOrder: 'asc' } } }, { product: { sortOrder: 'asc' } }, { product: { name: 'asc' } }, { sortOrder: 'asc' }],
   });
   res.json({
     storeId,
     items: variants.map((v) => ({
       variantId: v.id,
+      productId: v.product.id,
+      slug: v.product.slug,
+      kind: v.product.kind,
+      imageUrl: v.product.imageUrls[0] ?? null,
       product: v.product.name,
       localName: v.product.localName,
       category: v.product.category.name,
@@ -277,124 +328,325 @@ adminRouter.put('/inventory', async (req, res) => {
   res.json({ ok: true, updated: body.items.length });
 });
 
+// ───────────── Photos (ADMIN only) ─────────────
+
+/**
+ * Upload one photo: the raw JPG/PNG/WebP bytes as the body (Content-Type image/…), at most 2 MB. Returns the path
+ * to save on a product, category or banner. The admin panel crops and shrinks photos before sending them.
+ */
+adminRouter.post('/media', adminOnly, express.raw({ type: MEDIA_UPLOAD_TYPES, limit: MEDIA_MAX_BYTES }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body)) throw new AppError(415, 'UNSUPPORTED_IMAGE', 'Upload a JPG, PNG or WebP photo.');
+  const media = await saveMedia(req.body, req.user!.id);
+  const path = mediaPath(media);
+  res.status(201).json({ media: { ...media, path, url: absoluteMediaUrl(req, path) } });
+});
+
 // ───────────── Catalog management (ADMIN only) ─────────────
 
+const MAX_PHOTOS = 8;
+
 const productSchema = z.object({
-  slug: z.string().regex(/^[a-z0-9-]+$/),
-  name: z.string().min(2),
-  localName: z.string().optional(),
-  description: z.string().min(5),
+  slug: z.string().regex(/^[a-z0-9-]+$/, 'Use small letters, numbers and dashes').max(80),
+  name: z.string().trim().min(2).max(80),
+  localName: z.string().trim().max(60).nullable().optional(),
+  description: z.string().trim().min(5).max(1000),
   kind: z.enum(['FISH', 'SEAFOOD', 'CHICKEN', 'MUTTON', 'EGG', 'READY_TO_COOK', 'DRY_FISH']),
   source: z.enum(['SEA', 'RIVER', 'FARM', 'COUNTRY', 'NA']).default('NA'),
   categoryId: idSchema,
-  imageUrls: z.array(z.url()).default([]),
-  tags: z.array(z.string().toLowerCase()).default([]),
+  imageUrls: z.array(imageRefSchema).max(MAX_PHOTOS, `At most ${MAX_PHOTOS} photos`).default([]),
+  tags: z.array(z.string().trim().toLowerCase().min(1).max(30)).max(20).default([]),
   isBestseller: z.boolean().default(false),
   isTodaysCatch: z.boolean().default(false),
-  catchNote: z.string().optional(),
+  catchNote: z.string().trim().max(80).nullable().optional(),
   isActive: z.boolean().default(true),
-  sortOrder: z.number().int().default(0),
+  sortOrder: z.number().int().min(0).max(100_000).default(0),
 });
 const variantSchema = z.object({
-  label: z.string().min(1),
-  grossWeightG: z.number().int().positive(),
-  netWeightG: z.number().int().positive(),
-  pieces: z.string().optional(),
-  serves: z.number().int().positive().optional(),
-  mrp: z.number().int().positive(),
-  price: z.number().int().positive(),
+  label: z.string().trim().min(1).max(40),
+  grossWeightG: z.number().int().positive().max(100_000),
+  netWeightG: z.number().int().positive().max(100_000),
+  pieces: z.string().trim().max(40).nullable().optional(),
+  serves: z.number().int().positive().max(100).nullable().optional(),
+  mrp: z.number().int().positive().max(10_000_000),
+  price: z.number().int().positive().max(10_000_000),
   sortOrder: z.number().int().default(0),
   isActive: z.boolean().default(true),
 });
 const cutSchema = z.object({
-  name: z.string().min(2),
-  description: z.string().optional(),
+  name: z.string().trim().min(2).max(60),
+  description: z.string().trim().max(200).nullable().optional(),
   yieldPercent: z.number().int().min(1).max(100).nullable().optional(),
-  extraPrice: z.number().int().min(0).default(0),
+  extraPrice: z.number().int().min(0).max(1_000_000).default(0),
   isDefault: z.boolean().default(false),
   sortOrder: z.number().int().default(0),
   isActive: z.boolean().default(true),
 });
+type VariantInput = Pick<z.infer<typeof variantSchema>, 'label' | 'grossWeightG' | 'netWeightG' | 'mrp' | 'price'> & { isActive?: boolean };
+type CutInput = Pick<z.infer<typeof cutSchema>, 'name'> & { isDefault?: boolean; isActive?: boolean };
 
-adminRouter.get('/products', async (_req, res) => {
+/** Rules the app relies on: price not above MRP, cleaned weight not above the bought weight, names that tell sizes apart. */
+function checkVariants(variants: VariantInput[], productVisible: boolean) {
+  const seen = new Set<string>();
+  for (const v of variants) {
+    const name = `“${v.label}”`;
+    if (v.price > v.mrp) throw badRequest(`${name}: the selling price is more than the MRP.`, { label: v.label }, 'PRICE_ABOVE_MRP');
+    if (v.netWeightG > v.grossWeightG) {
+      throw badRequest(`${name}: the weight after cleaning is more than the weight before cleaning.`, { label: v.label }, 'NET_ABOVE_GROSS');
+    }
+    const key = v.label.trim().toLowerCase();
+    if (seen.has(key)) throw badRequest(`Two sizes are called ${name}. Give each size its own name.`, { label: v.label }, 'DUPLICATE_SIZE');
+    seen.add(key);
+  }
+  if (productVisible && !variants.some((v) => v.isActive !== false)) {
+    throw badRequest('Keep at least one size switched on, or hide the product.', undefined, 'NO_ACTIVE_SIZE');
+  }
+}
+
+function checkCuts(cuts: CutInput[]) {
+  const seen = new Set<string>();
+  for (const c of cuts) {
+    const key = c.name.trim().toLowerCase();
+    if (seen.has(key)) throw badRequest(`Two cutting styles are called “${c.name}”.`, { name: c.name }, 'DUPLICATE_CUT');
+    seen.add(key);
+  }
+  if (cuts.filter((c) => c.isDefault && c.isActive !== false).length > 1) {
+    throw badRequest('Only one cutting style can be the default.', undefined, 'TWO_DEFAULT_CUTS');
+  }
+}
+
+/** A free web name for a new product or category: "seer-fish", then "seer-fish-2", … */
+async function freeSlug(model: 'product' | 'category', name: string) {
+  const base = slugify(name, model);
+  const where = { slug: { startsWith: base } };
+  const rows = model === 'product' ? await prisma.product.findMany({ where, select: { slug: true } }) : await prisma.category.findMany({ where, select: { slug: true } });
+  const taken = new Set(rows.map((r) => r.slug));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n += 1;
+  return `${base}-${n}`;
+}
+
+const adminProductInclude = {
+  variants: { orderBy: { sortOrder: 'asc' } },
+  cutOptions: { orderBy: { sortOrder: 'asc' } },
+  category: true,
+} satisfies Prisma.ProductInclude;
+type AdminProduct = Prisma.ProductGetPayload<{ include: typeof adminProductInclude }>;
+
+/** Adds the packs in stock at one shop to every size (null when no shop is given). */
+async function withStock<T extends AdminProduct>(products: T[], storeId: string | undefined) {
+  const variantIds = products.flatMap((p) => p.variants.map((v) => v.id));
+  const rows = storeId && variantIds.length ? await prisma.inventory.findMany({ where: { storeId, variantId: { in: variantIds } }, select: { variantId: true, quantity: true } }) : [];
+  const stock = new Map(rows.map((r) => [r.variantId, r.quantity]));
+  return products.map((p) => ({ ...p, variants: p.variants.map((v) => ({ ...v, stock: storeId ? (stock.get(v.id) ?? 0) : null })) }));
+}
+
+const productListQuery = z.object({ storeId: idSchema.optional() });
+
+adminRouter.get('/products', async (req, res) => {
+  const storeId = scopedStoreId(req, productListQuery.parse(req.query).storeId);
   const products = await prisma.product.findMany({
-    include: { variants: { orderBy: { sortOrder: 'asc' } }, cutOptions: { orderBy: { sortOrder: 'asc' } }, category: true },
-    orderBy: [{ categoryId: 'asc' }, { sortOrder: 'asc' }],
+    include: adminProductInclude,
+    orderBy: [{ category: { sortOrder: 'asc' } }, { sortOrder: 'asc' }, { name: 'asc' }],
   });
-  res.json({ products });
+  res.json({ products: await withStock(products, storeId) });
 });
+
+adminRouter.get('/products/:id', async (req, res) => {
+  const storeId = scopedStoreId(req, productListQuery.parse(req.query).storeId);
+  const product = await prisma.product.findUnique({ where: { id: idSchema.parse(req.params.id) }, include: adminProductInclude });
+  if (!product) throw notFound('Product');
+  res.json({ product: (await withStock([product], storeId))[0] });
+});
+
 adminRouter.post('/products', adminOnly, async (req, res) => {
   const body = productSchema
-    .extend({ variants: z.array(variantSchema).min(1), cutOptions: z.array(cutSchema).default([]) })
+    .extend({
+      slug: productSchema.shape.slug.optional(),
+      variants: z.array(variantSchema).min(1, 'Add at least one size').max(20),
+      cutOptions: z.array(cutSchema).max(20).default([]),
+    })
     .parse(req.body);
-  const { variants, cutOptions, ...product } = body;
+  const { variants, cutOptions, slug, imageUrls, ...product } = body;
+  checkVariants(variants, product.isActive);
+  checkCuts(cutOptions);
   const created = await prisma.product.create({
-    data: { ...product, variants: { create: variants }, cutOptions: { create: cutOptions } },
-    include: { variants: true, cutOptions: true },
+    data: {
+      ...product,
+      slug: slug ?? (await freeSlug('product', product.name)),
+      imageUrls: await normalizeImageRefs(imageUrls),
+      variants: { create: variants.map((v, i) => ({ ...v, sortOrder: v.sortOrder || i })) },
+      cutOptions: { create: cutOptions.map((c, i) => ({ ...c, sortOrder: c.sortOrder || i })) },
+    },
+    include: adminProductInclude,
   });
   res.status(201).json({ product: created });
 });
+
+const productUpdateSchema = patchSchema(productSchema);
+
 adminRouter.patch('/products/:id', adminOnly, async (req, res) => {
+  const { imageUrls, ...data } = productUpdateSchema.parse(req.body);
   const product = await prisma.product.update({
     where: { id: idSchema.parse(req.params.id) },
-    data: productSchema.partial().parse(req.body),
+    data: { ...data, ...(imageUrls ? { imageUrls: await normalizeImageRefs(imageUrls) } : {}) },
   });
   res.json({ product });
 });
-adminRouter.post('/products/:id/variants', adminOnly, async (req, res) => {
-  const variant = await prisma.productVariant.create({
-    data: { ...variantSchema.parse(req.body), productId: idSchema.parse(req.params.id) },
+
+const productSaveSchema = productSchema.omit({ slug: true }).extend({
+  variants: z.array(variantSchema.extend({ id: idSchema.optional() })).min(1, 'Add at least one size').max(20),
+  cutOptions: z.array(cutSchema.extend({ id: idSchema.optional() })).max(20).default([]),
+});
+
+/**
+ * Saves the whole product page of the admin panel in one go: details, photos, sizes and cutting styles.
+ * Sizes and styles with an id are updated, the others are added; the list order becomes the order in the app.
+ * Nothing is deleted (old orders point at sizes): a size or style is hidden with isActive false.
+ */
+adminRouter.put('/products/:id', adminOnly, async (req, res) => {
+  const id = idSchema.parse(req.params.id);
+  const storeId = scopedStoreId(req, productListQuery.parse(req.query).storeId);
+  const body = productSaveSchema.parse(req.body);
+  const current = await prisma.product.findUnique({
+    where: { id },
+    select: { variants: { select: { id: true } }, cutOptions: { select: { id: true } } },
   });
+  if (!current) throw notFound('Product');
+  const variantIds = new Set(current.variants.map((v) => v.id));
+  const cutIds = new Set(current.cutOptions.map((c) => c.id));
+  if (body.variants.some((v) => v.id && !variantIds.has(v.id)) || body.cutOptions.some((c) => c.id && !cutIds.has(c.id))) {
+    throw badRequest('This product was changed somewhere else. Reload the page and try again.', undefined, 'STALE_PRODUCT');
+  }
+  checkVariants(body.variants, body.isActive);
+  checkCuts(body.cutOptions);
+  const { variants, cutOptions, imageUrls, ...fields } = body;
+  const images = await normalizeImageRefs(imageUrls);
+
+  const saved = await prisma.$transaction(async (tx) => {
+    await tx.product.update({ where: { id }, data: { ...fields, imageUrls: images } });
+    for (const [i, { id: variantId, ...v }] of variants.entries()) {
+      const data = { ...v, sortOrder: i };
+      if (variantId) await tx.productVariant.update({ where: { id: variantId }, data });
+      else await tx.productVariant.create({ data: { ...data, productId: id } });
+    }
+    for (const [i, { id: cutId, ...c }] of cutOptions.entries()) {
+      const data = { ...c, sortOrder: i };
+      if (cutId) await tx.cutOption.update({ where: { id: cutId }, data });
+      else await tx.cutOption.create({ data: { ...data, productId: id } });
+    }
+    return tx.product.findUniqueOrThrow({ where: { id }, include: adminProductInclude });
+  });
+  res.json({ product: (await withStock([saved], storeId))[0] });
+});
+
+adminRouter.post('/products/:id/variants', adminOnly, async (req, res) => {
+  const body = variantSchema.parse(req.body);
+  checkVariants([body], false);
+  const variant = await prisma.productVariant.create({ data: { ...body, productId: idSchema.parse(req.params.id) } });
   res.status(201).json({ variant });
 });
+
+const variantUpdateSchema = patchSchema(variantSchema);
+
 adminRouter.patch('/variants/:id', adminOnly, async (req, res) => {
-  const variant = await prisma.productVariant.update({
-    where: { id: idSchema.parse(req.params.id) },
-    data: variantSchema.partial().parse(req.body),
-  });
-  res.json({ variant });
+  const id = idSchema.parse(req.params.id);
+  const data = variantUpdateSchema.parse(req.body);
+  const existing = await prisma.productVariant.findUnique({ where: { id } });
+  if (!existing) throw notFound('Size');
+  checkVariants([{ ...existing, ...data }], false);
+  res.json({ variant: await prisma.productVariant.update({ where: { id }, data }) });
 });
+
 adminRouter.post('/products/:id/cut-options', adminOnly, async (req, res) => {
   const cutOption = await prisma.cutOption.create({
     data: { ...cutSchema.parse(req.body), productId: idSchema.parse(req.params.id) },
   });
   res.status(201).json({ cutOption });
 });
+
+const cutUpdateSchema = patchSchema(cutSchema);
+
 adminRouter.patch('/cut-options/:id', adminOnly, async (req, res) => {
   const cutOption = await prisma.cutOption.update({
     where: { id: idSchema.parse(req.params.id) },
-    data: cutSchema.partial().parse(req.body),
+    data: cutUpdateSchema.parse(req.body),
   });
   res.json({ cutOption });
 });
 
+// ───────────── Categories (ADMIN only, except the list) ─────────────
+
 const categorySchema = z.object({
-  slug: z.string().regex(/^[a-z0-9-]+$/),
-  name: z.string().min(2),
-  localName: z.string().optional(),
-  imageUrl: z.url().optional(),
-  emoji: z.string().max(8).optional(),
-  color: z.string().max(9).optional(),
-  sortOrder: z.number().int().default(0),
+  slug: z.string().regex(/^[a-z0-9-]+$/, 'Use small letters, numbers and dashes').max(60),
+  name: z.string().trim().min(2).max(40),
+  localName: z.string().trim().max(40).nullable().optional(),
+  imageUrl: imageRefSchema.nullable().optional(),
+  emoji: z.string().max(8).nullable().optional(),
+  color: z.string().max(9).nullable().optional(),
+  sortOrder: z.number().int().min(0).max(100_000).default(0),
   isActive: z.boolean().default(true),
 });
-adminRouter.post('/categories', adminOnly, async (req, res) => {
-  res.status(201).json({ category: await prisma.category.create({ data: categorySchema.parse(req.body) }) });
+const categoryUpdateSchema = patchSchema(categorySchema);
+const orderSchema = z.object({ ids: z.array(idSchema).min(1).max(500) });
+
+adminRouter.get('/categories', async (_req, res) => {
+  const categories = await prisma.category.findMany({
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    include: { _count: { select: { products: true } } },
+  });
+  res.json({ categories });
 });
+
+adminRouter.post('/categories', adminOnly, async (req, res) => {
+  const { slug, imageUrl, ...body } = categorySchema.extend({ slug: categorySchema.shape.slug.optional() }).parse(req.body);
+  const last = await prisma.category.aggregate({ _max: { sortOrder: true } });
+  const category = await prisma.category.create({
+    data: {
+      ...body,
+      slug: slug ?? (await freeSlug('category', body.name)),
+      imageUrl: await normalizeImageRef(imageUrl),
+      sortOrder: body.sortOrder || (last._max.sortOrder ?? 0) + 1,
+    },
+  });
+  res.status(201).json({ category });
+});
+
+/** New order of all categories in the app: ids from first to last. */
+adminRouter.put('/categories/order', adminOnly, async (req, res) => {
+  const { ids } = orderSchema.parse(req.body);
+  if ((await prisma.category.count({ where: { id: { in: ids } } })) !== new Set(ids).size) throw badRequest('Some categories no longer exist. Please refresh the page.');
+  await prisma.$transaction(ids.map((id, i) => prisma.category.update({ where: { id }, data: { sortOrder: i + 1 } })));
+  res.json({ ok: true });
+});
+
 adminRouter.patch('/categories/:id', adminOnly, async (req, res) => {
+  const { imageUrl, ...data } = categoryUpdateSchema.parse(req.body);
   const category = await prisma.category.update({
     where: { id: idSchema.parse(req.params.id) },
-    data: categorySchema.partial().parse(req.body),
+    data: { ...data, ...(imageUrl !== undefined ? { imageUrl: await normalizeImageRef(imageUrl) } : {}) },
   });
   res.json({ category });
+});
+
+/** Only an empty category can be deleted; hide it instead while it still has products. */
+adminRouter.delete('/categories/:id', adminOnly, async (req, res) => {
+  const id = idSchema.parse(req.params.id);
+  const category = await prisma.category.findUnique({ where: { id }, include: { _count: { select: { products: true } } } });
+  if (!category) throw notFound('Category');
+  if (category._count.products > 0) {
+    throw conflict(`“${category.name}” still has ${category._count.products} product${category._count.products === 1 ? '' : 's'}. Move them to another category first, or hide the category instead.`, { products: category._count.products });
+  }
+  await prisma.category.delete({ where: { id } });
+  res.json({ ok: true });
 });
 
 // ───────────── Offers & banners (ADMIN only) ─────────────
 
 const couponSchema = z.object({
   code: z.string().regex(/^[A-Z0-9]{3,20}$/),
-  title: z.string().min(2),
-  description: z.string().min(2),
+  title: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(2).max(200),
   discountType: z.enum(['FLAT', 'PERCENT']),
   discountValue: z.number().int().positive(),
   maxDiscount: z.number().int().positive().nullable().optional(),
@@ -406,6 +658,12 @@ const couponSchema = z.object({
   firstOrderOnly: z.boolean().default(false),
   isActive: z.boolean().default(true),
 });
+const couponUpdateSchema = patchSchema(couponSchema);
+
+function checkCoupon(c: { discountType?: string; discountValue?: number }) {
+  if (c.discountType === 'PERCENT' && (c.discountValue ?? 0) > 100) throw badRequest('A percent discount can be at most 100%.', undefined, 'PERCENT_TOO_HIGH');
+}
+
 adminRouter.get('/coupons', adminOnly, async (_req, res) => {
   const coupons = await prisma.coupon.findMany({
     orderBy: { createdAt: 'desc' },
@@ -414,38 +672,57 @@ adminRouter.get('/coupons', adminOnly, async (_req, res) => {
   res.json({ coupons });
 });
 adminRouter.post('/coupons', adminOnly, async (req, res) => {
-  res.status(201).json({ coupon: await prisma.coupon.create({ data: couponSchema.parse(req.body) }) });
+  const body = couponSchema.parse(req.body);
+  checkCoupon(body);
+  res.status(201).json({ coupon: await prisma.coupon.create({ data: body }) });
 });
 adminRouter.patch('/coupons/:id', adminOnly, async (req, res) => {
-  const coupon = await prisma.coupon.update({
-    where: { id: idSchema.parse(req.params.id) },
-    data: couponSchema.partial().parse(req.body),
-  });
-  res.json({ coupon });
+  const id = idSchema.parse(req.params.id);
+  const data = couponUpdateSchema.parse(req.body);
+  const existing = await prisma.coupon.findUnique({ where: { id }, select: { discountType: true, discountValue: true } });
+  if (!existing) throw notFound('Coupon');
+  checkCoupon({ ...existing, ...data });
+  res.json({ coupon: await prisma.coupon.update({ where: { id }, data }) });
 });
 
 const bannerSchema = z.object({
-  title: z.string().min(2),
-  subtitle: z.string().optional(),
-  imageUrl: z.url().optional(),
+  title: z.string().trim().min(2).max(60),
+  subtitle: z.string().trim().max(80).nullable().optional(),
+  imageUrl: imageRefSchema.nullable().optional(),
   bgColor: z.string().max(9).default('#E4322B'),
   textColor: z.string().max(9).default('#FFFFFF'),
-  deeplink: z.string().optional(),
+  deeplink: z.string().trim().max(120).nullable().optional(),
   sortOrder: z.number().int().default(0),
   isActive: z.boolean().default(true),
 });
+const bannerUpdateSchema = patchSchema(bannerSchema);
+
 adminRouter.get('/banners', adminOnly, async (_req, res) => {
-  res.json({ banners: await prisma.banner.findMany({ orderBy: { sortOrder: 'asc' } }) });
+  res.json({ banners: await prisma.banner.findMany({ orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }) });
 });
 adminRouter.post('/banners', adminOnly, async (req, res) => {
-  res.status(201).json({ banner: await prisma.banner.create({ data: bannerSchema.parse(req.body) }) });
+  const { imageUrl, ...body } = bannerSchema.parse(req.body);
+  const banner = await prisma.banner.create({ data: { ...body, imageUrl: await normalizeImageRef(imageUrl) } });
+  res.status(201).json({ banner });
+});
+/** New order of all banners on the home screen: ids from first to last. */
+adminRouter.put('/banners/order', adminOnly, async (req, res) => {
+  const { ids } = orderSchema.parse(req.body);
+  if ((await prisma.banner.count({ where: { id: { in: ids } } })) !== new Set(ids).size) throw badRequest('Some banners no longer exist. Please refresh the page.');
+  await prisma.$transaction(ids.map((id, i) => prisma.banner.update({ where: { id }, data: { sortOrder: i + 1 } })));
+  res.json({ ok: true });
 });
 adminRouter.patch('/banners/:id', adminOnly, async (req, res) => {
+  const { imageUrl, ...data } = bannerUpdateSchema.parse(req.body);
   const banner = await prisma.banner.update({
     where: { id: idSchema.parse(req.params.id) },
-    data: bannerSchema.partial().parse(req.body),
+    data: { ...data, ...(imageUrl !== undefined ? { imageUrl: await normalizeImageRef(imageUrl) } : {}) },
   });
   res.json({ banner });
+});
+adminRouter.delete('/banners/:id', adminOnly, async (req, res) => {
+  await prisma.banner.delete({ where: { id: idSchema.parse(req.params.id) } });
+  res.json({ ok: true });
 });
 
 // ───────────── Customers ─────────────

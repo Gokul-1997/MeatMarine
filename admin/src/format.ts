@@ -60,6 +60,9 @@ export function dateTime(iso: string) {
   return `${cap(dayName(shopDate(new Date(iso))))}, ${time(iso)}`;
 }
 
+/** The same inside a sentence: "today, 10:42 am", "14 Dec, 1:51 pm". */
+export const dateTimeInline = (iso: string) => dateTime(iso).replace(/^(Today|Yesterday|Tomorrow)\b/, (m) => m.toLowerCase());
+
 /** "07:30" → "7:30 am" */
 function hhmm(t: string) {
   const [h, m] = t.split(':').map(Number);
@@ -77,14 +80,14 @@ export function deliveryWhen(o: Pick<OrderListItem, 'deliveryType' | 'slotDate' 
   return `${cap(dayName(o.slotDate))}, ${hhmm(o.slotStart)}${o.slotEnd ? ` – ${hhmm(o.slotEnd)}` : ''}`;
 }
 
-export const STATUS: Record<OrderStatus, { label: string; tone: 'new' | 'info' | 'transit' | 'good' | 'bad' | 'muted' }> = {
-  PENDING_PAYMENT: { label: 'Awaiting payment', tone: 'muted' },
-  PLACED: { label: 'New', tone: 'new' },
+export const STATUS: Record<OrderStatus, { label: string; tone: 'neutral' | 'brand' | 'info' | 'warning' | 'violet' | 'success' | 'danger' }> = {
+  PENDING_PAYMENT: { label: 'Awaiting payment', tone: 'neutral' },
+  PLACED: { label: 'New', tone: 'brand' },
   CONFIRMED: { label: 'Confirmed', tone: 'info' },
-  PACKING: { label: 'Packing', tone: 'info' },
-  OUT_FOR_DELIVERY: { label: 'Out for delivery', tone: 'transit' },
-  DELIVERED: { label: 'Delivered', tone: 'good' },
-  CANCELLED: { label: 'Cancelled', tone: 'bad' },
+  PACKING: { label: 'Packing', tone: 'warning' },
+  OUT_FOR_DELIVERY: { label: 'Out for delivery', tone: 'violet' },
+  DELIVERED: { label: 'Delivered', tone: 'success' },
+  CANCELLED: { label: 'Cancelled', tone: 'danger' },
 };
 
 /** The next step for an order, matching what the API allows (orders.service ADMIN_TRANSITIONS). */
@@ -121,3 +124,66 @@ export function paymentText(method: PaymentMethod, status: PaymentStatus) {
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
+
+const longDay = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+const shortDay = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' });
+const hourNow = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' });
+
+/** "Tuesday, 16 December" (shop time) */
+export const longDate = (d: Date = new Date()) => longDay.format(d);
+
+/** "Tue, 16 Dec" for a YYYY-MM-DD shop date */
+export const shortDate = (ymd: string) => shortDay.format(new Date(`${ymd}T12:00:00+05:30`));
+
+/** Good morning / afternoon / evening, by the shop's clock. */
+export function greeting(d: Date = new Date()) {
+  const h = Number(hourNow.format(d));
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+/** ₹1.2L, ₹12.4k, ₹950 – for chart axes. */
+export function rupeesShort(paise: number) {
+  const r = paise / 100;
+  if (r >= 100_000) return `₹${(r / 100_000).toLocaleString('en-IN', { maximumFractionDigits: 1 })}L`;
+  if (r >= 1000) return `₹${(r / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 })}k`;
+  return `₹${Math.round(r)}`;
+}
+
+/** Whole rupees, for big numbers on the dashboard. */
+export const rupeesRound = (paise: number) => `₹${Math.round(paise / 100).toLocaleString('en-IN')}`;
+
+/** Percent off between MRP and price (0 when none). */
+export const percentOff = (mrp: number, price: number) => (mrp > price && mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0);
+
+/** Two letters for an avatar: "Ravi Kumar" → "RK", no name → last two digits of the phone. */
+export function initials(name: string | null | undefined, phoneNumber?: string) {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (phoneNumber ?? '').slice(-2) || '•';
+}
+
+export const KIND_LABEL: Record<string, string> = {
+  FISH: 'Fish',
+  SEAFOOD: 'Prawns, crabs & seafood',
+  CHICKEN: 'Chicken',
+  MUTTON: 'Mutton',
+  EGG: 'Eggs',
+  READY_TO_COOK: 'Ready to cook',
+  DRY_FISH: 'Dry fish',
+};
+
+export const SOURCE_LABEL: Record<string, string> = {
+  SEA: 'Sea catch',
+  RIVER: 'River / lake',
+  FARM: 'Farm raised',
+  COUNTRY: 'Country (naatu)',
+  NA: 'Not shown',
+};
+
+/** <input type="color"> needs #rrggbb */
+export function toHex(c: string) {
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+  if (/^#[0-9a-f]{3}$/i.test(c)) return `#${[...c.slice(1)].map((x) => x + x).join('')}`;
+  return '#000000';
+}
